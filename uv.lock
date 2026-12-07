@@ -534,7 +534,7 @@ wheels = [
 
 [[package]]
 name = "chronocratic-datasets"
-version = "0.1.0rc1"
+version = "0.1.0rc2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "lightning" },
@@ -544,14 +544,14 @@ dependencies = [
     { name = "scipy" },
     { name = "torch" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a8/85/8b36625413c5ea17f1c0c432b47e5e11177c2db3345eb1ba96f331021f78/chronocratic_datasets-0.1.0rc1.tar.gz", hash = "sha256:ad302f2fde929f8e9120249a66fb97728953ced1799b1e32dbf089596e7a85de", size = 271257, upload-time = "2026-10-17T10:58:54.639Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/66/b7/6df85eab4c7e9e9289990101e6ae2fb794c25f9c822263ae61590a19612a/chronocratic_datasets-0.1.0rc2.tar.gz", hash = "sha256:2600d3135adf9816d013433adb8a7f8b6bbded27a740480ec7fa24114bb846f1", size = 276006, upload-time = "2026-11-05T21:27:06.786Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/56/0d/e0339fd5c4d9fd3661a8876a18a889cf50a0d3268352db1c27be5b8aeac9/chronocratic_datasets-0.1.0rc1-py3-none-any.whl", hash = "sha256:64960a69699cb8657f261097d1dd9392865a5bdf43cb9e76a488ed82e83ba0a2", size = 70539, upload-time = "2026-10-17T10:58:52.97Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/c6/8490886cd5a49b45b337263205f860c85f209bcf88fb958ddd96d9a1b913/chronocratic_datasets-0.1.0rc2-py3-none-any.whl", hash = "sha256:ff2baf51c2f447f31200816d7a56aa319b982ebc7d585d697f283c46fe43e937", size = 71669, upload-time = "2026-11-05T21:27:05.349Z" },
 ]
 
 [[package]]
 name = "chronocratic-models"
-version = "0.1.0rc1"
+version = "0.1.0rc2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "einops" },
@@ -562,9 +562,9 @@ dependencies = [
     { name = "torch" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8e/e6/506db3e9bb48272059610bc0adc78999608f5347680b826a6f4841fafdc7/chronocratic_models-0.1.0rc1.tar.gz", hash = "sha256:a293ebf54b52e71360b17ec0df44bf14c91b3254f137663943e51916b35948f2", size = 496736, upload-time = "2026-10-17T11:32:49.509Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3e/71/1f0a7afae015b183348a79f8509cdf6be350f8b2fc01109e25276225eeb0/chronocratic_models-0.1.0rc2.tar.gz", hash = "sha256:41fd40091fbe52777a820fb43a8cac2e4047ee241e6b8a606838b35d17ce3efd", size = 564778, upload-time = "2026-11-20T13:53:14.273Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/41/a2/fa60d661b9b45ddd9f07d9c487d1bf1db8d1e2eb3706e58ca8b199743ffa/chronocratic_models-0.1.0rc1-py3-none-any.whl", hash = "sha256:9c27c9161af1cdf057f2e387aac209348e34ac7d51171ba36115d54204ac0c5c", size = 212894, upload-time = "2026-10-17T11:32:47.733Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/74/71a67c1020b097d7862e8320acdfdcaa508f3cf85dd62fd6f6fb451e7871/chronocratic_models-0.1.0rc2-py3-none-any.whl", hash = "sha256:009bd0415d496ab8a72cd15ca357ad6fc934a51180fe7856920143957ff8b74d", size = 219212, upload-time = "2026-11-20T13:53:12.956Z" },
 ]
 
 [[package]]
@@ -4037,10 +4037,10 @@ lab-test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "chronocratic-datasets", marker = "extra == 'chronocratic-datasets'", specifier = "==0.1.0rc1" },
-    { name = "chronocratic-datasets", marker = "extra == 'full'", specifier = "==0.1.0rc1" },
-    { name = "chronocratic-models", marker = "extra == 'chronocratic-models'", specifier = "==0.1.0rc1" },
-    { name = "chronocratic-models", marker = "extra == 'full'", specifier = "==0.1.0rc1" },
+    { name = "chronocratic-datasets", marker = "extra == 'chronocratic-datasets'", specifier = ">=0.1.0rc2" },
+    { name = "chronocratic-datasets", marker = "extra == 'full'", specifier = ">=0.1.0rc2" },
+    { name = "chronocratic-models", marker = "extra == 'chronocratic-models'", specifier = ">=0.1.0rc2" },
+    { name = "chronocratic-models", marker = "extra == 'full'", specifier = ">=0.1.0rc2" },
     { name = "lightning", marker = "extra == 'chronocratic-datasets'", specifier = ">=2.5,<3" },
     { name = "lightning", marker = "extra == 'chronocratic-models'", specifier = ">=2.5,<3" },
     { name = "lightning", marker = "extra == 'full'", specifier = ">=2.5,<3" },

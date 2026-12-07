@@ -31,8 +31,8 @@ dependencies = [
 [project.optional-dependencies]
 ml = ["torch>=2.4,<3", "lightning>=2.5,<3", "safetensors>=0.4"]
 ts = ["tslab[ml]", "scikit-learn>=1.6,<2"]
-chronocratic-models = ["tslab[ts]", "chronocratic-models==0.1.0rc1"]
-chronocratic-datasets = ["tslab[ts]", "chronocratic-datasets==0.1.0rc1"]
+chronocratic-models = ["tslab[ts]", "chronocratic-models>=0.1.0rc2"]
+chronocratic-datasets = ["tslab[ts]", "chronocratic-datasets>=0.1.0rc2"]
 # the private x_* settings of wandb are version-unstable; the range is pinned to the version the
 # settings were verified against (see tslab/ml/tracking/wandb_tracker.py).
 wandb = ["tslab[ml]", "wandb>=0.30,<0.31"]
