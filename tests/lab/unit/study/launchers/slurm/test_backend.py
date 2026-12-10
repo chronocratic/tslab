@@ -39,7 +39,7 @@ from tslab.lab.study.launchers.slurm.states import slurm_task_ids
 from tslab.lab.study.machine.profile import MachineOverride
 from tslab.lab.study.machine.tables import MachineProfileError
 from tslab.lab.study.paths import study_folder
-from tslab.lab.study.records import JobKind
+from tslab.lab.study.records import JobKind, submission_lock
 
 if TYPE_CHECKING:
     from collections.abc import MutableMapping, Sequence
@@ -373,21 +373,43 @@ def test_launch_delegates_to_shared_launch(
     expected = LaunchReport(submitted=(), not_submitted=(), error=None)
     monkeypatch.setattr(slurm_backend, 'launch', lambda **_kwargs: expected)
 
-    report = SlurmBackend().launch(
-        context=ctx,
-        groups=(),
-        folder=ctx.study_directory / '.study',
-        dry_run=False,
-        start_delay_seconds=None,
-        sleep=no_sleep,
-        task_stream=None,
-        environment={},
-        pid=123,
-        host='test-host',
-        now=lambda: '2026-01-02T03:04:05+00:00',
-    )
+    with submission_lock(study_folder=ctx.study_directory / '.study'):
+        report = SlurmBackend().launch(
+            context=ctx,
+            groups=(),
+            folder=ctx.study_directory / '.study',
+            dry_run=False,
+            start_delay_seconds=None,
+            sleep=no_sleep,
+            task_stream=None,
+            environment={},
+            pid=123,
+            host='test-host',
+            now=lambda: '2026-01-02T03:04:05+00:00',
+        )
 
     assert report is expected
+
+
+def test_launch_without_the_submission_lock_raises_before_any_sbatch(
+    *, project: Path, fake: FakeSlurm
+) -> None:
+    ctx = _context(project=project, fake=fake)
+    with pytest.raises(RuntimeError, match='must hold the submission lock'):
+        SlurmBackend().launch(
+            context=ctx,
+            groups=(),
+            folder=ctx.study_directory / '.study',
+            dry_run=False,
+            start_delay_seconds=None,
+            sleep=no_sleep,
+            task_stream=None,
+            environment={},
+            pid=123,
+            host='test-host',
+            now=lambda: '2026-01-02T03:04:05+00:00',
+        )
+    assert fake.calls('sbatch') == []
 
 
 def test_after_submit_delegates_to_followup_queue(

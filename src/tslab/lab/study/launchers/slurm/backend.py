@@ -64,7 +64,7 @@ from tslab.lab.study.machine.slurm import slurm_for, SlurmSettings
 from tslab.lab.study.machine.tables import MachineProfileError
 from tslab.lab.study.paths import study_folder
 from tslab.lab.study.plan import JobGroup
-from tslab.lab.study.records import JobRecord
+from tslab.lab.study.records import JobRecord, submission_in_progress
 from tslab.lab.study.reporting.state import RunReport
 
 __all__ = ['SlurmBackend']
@@ -465,6 +465,11 @@ def _write_slurm_file(*, context: Context) -> None:
     The caller holds the submission lock, so this never takes it again.
     """
     folder = study_folder(machine=context.machine, study=context.study)
+    # why: this runs before any sbatch, so nothing is queued when it raises; the check
+    # sees that someone holds the lock, not that this caller does
+    if not submission_in_progress(study_folder=folder):
+        message = 'the caller must hold the submission lock before writing slurm.sh'
+        raise RuntimeError(message)
     try:
         path = write_slurm_file(study=context.study, study_folder=folder)
     except OSError as error:
