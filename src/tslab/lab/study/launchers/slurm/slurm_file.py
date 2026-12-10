@@ -33,7 +33,8 @@ _HELPERS = """\
 # _tslab_pick <all|live|running>: sets _tslab_picked (comma-separated ids) and
 # _tslab_fell_back (1 when sacct failed and every recorded id is used). The ids are
 # read from the records file at call time, in first-seen order, without duplicates.
-# A missing records folder is an error (1); a missing file only means no jobs yet.
+# A missing records folder or an unreadable file is an error (1); a missing file only
+# means no jobs yet.
 _tslab_pick() {
   _tslab_fell_back=0
   _tslab_picked=
@@ -41,8 +42,15 @@ _tslab_pick() {
     echo "slurm.sh: $_tslab_records not found; submit again or use tslab study slurm" >&2
     return 1
   fi
-  _tslab_job_ids=$(grep -o '"job_id": "[0-9][0-9]*"' "$_tslab_records" 2>/dev/null \\
-    | grep -o '[0-9][0-9]*' | awk '!seen[$0]++' | paste -sd, -)
+  [ -f "$_tslab_records" ] || return 0
+  local found code=0
+  found=$(grep -o '"job_id": "[0-9][0-9]*"' "$_tslab_records") || code=$?
+  if [ "$code" -ge 2 ]; then
+    echo "slurm.sh: cannot read $_tslab_records" >&2
+    return 1
+  fi
+  _tslab_job_ids=$(printf '%%s\\n' "$found" | grep -o '[0-9][0-9]*' | awk '!seen[$0]++' \\
+    | paste -sd, -)
   _tslab_picked=$_tslab_job_ids
   [ -n "$_tslab_job_ids" ] || return 0
   [ "$1" = all ] && return 0

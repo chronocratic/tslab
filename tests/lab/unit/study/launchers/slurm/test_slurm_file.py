@@ -3,6 +3,7 @@
 # ruff: noqa: S603, S607 # why: the tests run bash and the fake SLURM tools
 
 import dataclasses
+import os
 from pathlib import Path
 import re
 import shlex
@@ -267,6 +268,22 @@ def test_slurm_file_errors_when_the_records_folder_is_gone(tmp_path: Path, fake:
         result = _run_bash(path=copy, call=call)
         assert result.returncode == 1
         assert 'not found; submit again or use tslab study slurm' in result.stderr
+    assert fake.calls('squeue') == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason='root reads any file')
+def test_slurm_file_errors_when_the_records_file_cannot_be_read(
+    tmp_path: Path, fake: FakeSlurm
+) -> None:
+    path = _install(folder=tmp_path)
+    records = tmp_path / 'submissions.jsonl'
+    records.chmod(0o000)
+    try:
+        result = _run_bash(path=path, call='squeue-full-name')
+    finally:
+        records.chmod(0o600)
+    assert result.returncode == 1
+    assert f'slurm.sh: cannot read {records.resolve()}' in result.stderr
     assert fake.calls('squeue') == []
 
 
