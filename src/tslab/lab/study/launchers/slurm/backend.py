@@ -64,7 +64,7 @@ from tslab.lab.study.machine.slurm import slurm_for, SlurmSettings
 from tslab.lab.study.machine.tables import MachineProfileError
 from tslab.lab.study.paths import study_folder
 from tslab.lab.study.plan import JobGroup
-from tslab.lab.study.records import JobRecord, submission_lock
+from tslab.lab.study.records import JobRecord
 from tslab.lab.study.reporting.state import RunReport
 
 __all__ = ['SlurmBackend']
@@ -264,6 +264,8 @@ class SlurmBackend:
         _warn_small_signal(context=context, groups=groups)
         if any(group.chained for group in groups) and chain_check is None:
             return None
+        if not dry_run:
+            _write_slurm_file(context=context)
         return launch(
             launcher=SlurmLauncher(sleep=sleep),
             record_type=SlurmJobRecord,
@@ -300,27 +302,10 @@ class SlurmBackend:
             now=utc_now_iso,
             sleep=sleep,
         )
-        if submitted:
-            self._write_slurm_file(context=context)
         return code
 
     def after_stopped_submit(self, *, context: Context, submitted: Sequence[JobRecord]) -> None:
-        """Write ``slurm.sh`` for the jobs queued before the stop."""
-        if submitted:
-            self._write_slurm_file(context=context)
-
-    @staticmethod
-    def _write_slurm_file(*, context: Context) -> None:
-        """Write ``slurm.sh``; a failure only warns, the jobs are already queued."""
-        folder = study_folder(machine=context.machine, study=context.study)
-        try:
-            with submission_lock(study_folder=folder):
-                path = write_slurm_file(study=context.study, study_folder=folder)
-        except OSError as error:
-            # why: the jobs are already queued, so the exit code stays as it is
-            _LOGGER.warning('could not write the SLURM commands file: %s', error)
-            return
-        _LOGGER.info('SLURM commands: source %s && squeue-full-name', path)
+        """Do nothing: ``slurm.sh`` was written before the first sbatch."""
 
     def cancel(
         self, *, context: Context, dry_run: bool, signal: str | None
@@ -472,6 +457,20 @@ def _cancelable(*, report: RunReport) -> bool:
 
 
 CHAINED_SIGNAL_MARGIN_SECONDS = 120
+
+
+def _write_slurm_file(*, context: Context) -> None:
+    """Write ``slurm.sh`` before the first sbatch; a failure only warns.
+
+    The caller holds the submission lock, so this never takes it again.
+    """
+    folder = study_folder(machine=context.machine, study=context.study)
+    try:
+        path = write_slurm_file(study=context.study, study_folder=folder)
+    except OSError as error:
+        _LOGGER.warning('could not write the SLURM commands file: %s', error)
+        return
+    _LOGGER.info('SLURM commands: source %s && squeue-full-name', path)
 
 
 def _warn_small_signal(*, context: Context, groups: Sequence[JobGroup]) -> None:

@@ -97,8 +97,10 @@ reports all three. One-to-one chains use `--dependency=aftercorr:<array job id>`
 
 ## SLURM commands
 
-After every submit on a SLURM machine, tslab writes `.study/slurm.sh` in the
-study folder. `source` it and call a command by name; each one is a read-only
+Before the first sbatch of every submit and resubmit on a SLURM machine, tslab
+writes `.study/slurm.sh` in the study folder. The commands read the job ids
+from `submissions.jsonl` when called, so jobs queued later show up without a
+rewrite, even while a long submit still waits on the queue limits. `source` it and call a command by name; each one is a read-only
 SLURM command for the jobs of that study, with the full job name shown. The
 same commands run without sourcing as `tslab study slurm STUDY NAME` (no name
 lists them) and in a notebook as `tslab.lab.study.slurm_output`.

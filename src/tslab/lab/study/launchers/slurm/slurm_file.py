@@ -31,10 +31,14 @@ _UNKNOWN_JOB = 'Invalid job id specified'
 
 _HELPERS = """\
 # _tslab_pick <all|live|running>: sets _tslab_picked (comma-separated ids) and
-# _tslab_fell_back (1 when sacct failed and every recorded id is used).
+# _tslab_fell_back (1 when sacct failed and every recorded id is used). The ids are
+# read from the records file at call time, in first-seen order, without duplicates.
 _tslab_pick() {
   _tslab_fell_back=0
+  _tslab_job_ids=$(grep -o '"job_id": "[0-9]*"' "$_tslab_records" 2>/dev/null \\
+    | grep -o '[0-9]*' | awk '!seen[$0]++' | paste -sd, -)
   _tslab_picked=$_tslab_job_ids
+  [ -n "$_tslab_job_ids" ] || return 0
   [ "$1" = all ] && return 0
   local rows
   rows=$(command sacct --jobs "$_tslab_job_ids" --noheader --parsable2 --allocations \\
@@ -139,12 +143,16 @@ def _function(*, command: SlurmCommand, values: CommandValues) -> str:
     )
 
 
-def slurm_file_text(*, study: Study, values: CommandValues) -> str:
+def slurm_file_text(*, study: Study, values: CommandValues, records_path: Path) -> str:
     """The bash text of ``slurm.sh``: one function per catalog command.
+
+    The commands read the job ids from the records file when called, so the
+    file can be written before the first job is queued.
 
     Args:
         study: The study the file is for.
         values: The values that fill the commands.
+        records_path: The ``submissions.jsonl`` file the commands read the ids from.
     """
     helpers = _HELPERS % {
         'live': ' '.join(sorted(QUEUED_JOB_STATES | RUNNING_JOB_STATES)),
@@ -156,7 +164,7 @@ def slurm_file_text(*, study: Study, values: CommandValues) -> str:
         f'rebuilt on every submit and resubmit.\n'
         f'# Use: source <path>/{SLURM_FILE}, then call a command by name. '
         f'Needs only SLURM on PATH.\n'
-        f"_tslab_job_ids='{','.join(values.job_ids)}'\n\n"
+        f'_tslab_records={shlex.quote(str(records_path.resolve()))}\n\n'
     )
     functions = '\n'.join(_function(command=command, values=values) for command in SLURM_COMMANDS)
     return header + helpers + '\n' + functions
@@ -165,6 +173,8 @@ def slurm_file_text(*, study: Study, values: CommandValues) -> str:
 def write_slurm_file(*, study: Study, study_folder: Path) -> Path:
     """Write ``slurm.sh`` into the study folder atomically; return its path."""
     values = command_values(study=study, study_folder=study_folder)
+    records_path = study_folder / 'submissions.jsonl'
+    text = slurm_file_text(study=study, values=values, records_path=records_path)
     path = study_folder / SLURM_FILE
-    atomic_write_text(path=path, text=slurm_file_text(study=study, values=values))
+    atomic_write_text(path=path, text=text)
     return path

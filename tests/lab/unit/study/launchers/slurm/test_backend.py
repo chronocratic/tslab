@@ -39,7 +39,7 @@ from tslab.lab.study.launchers.slurm.states import slurm_task_ids
 from tslab.lab.study.machine.profile import MachineOverride
 from tslab.lab.study.machine.tables import MachineProfileError
 from tslab.lab.study.paths import study_folder
-from tslab.lab.study.records import append_job, JobKind
+from tslab.lab.study.records import JobKind
 
 if TYPE_CHECKING:
     from collections.abc import MutableMapping, Sequence
@@ -705,27 +705,13 @@ def test_cancel_live_passes_only_live_job_ids(project: Path, fake: FakeSlurm) ->
     assert fake.calls('scancel') == [['1000_0']]
 
 
-def test_after_stopped_submit_writes_the_slurm_file_for_queued_jobs(
-    *, project: Path, fake: FakeSlurm
-) -> None:
+def test_after_stopped_submit_does_nothing(*, project: Path, fake: FakeSlurm) -> None:
     ctx = _context(project=project, fake=fake)
-    record = SlurmJobRecord(
-        kind=JobKind.RUN,
-        submission_id='s1',
-        time='2026-11-02T10:00:00+00:00',
-        launcher=LauncherKind.SLURM,
-        job_id='1000',
-        job_file=1,
-        tasks=(),
-    )
     folder = study_folder(machine=ctx.machine, study=ctx.study)
 
     SlurmBackend().after_stopped_submit(context=ctx, submitted=())
-    assert not (folder / 'slurm.sh').exists()
 
-    append_job(path=folder / 'submissions.jsonl', record=record)
-    SlurmBackend().after_stopped_submit(context=ctx, submitted=(record,))
-    assert (folder / 'slurm.sh').exists()
+    assert not (folder / 'slurm.sh').exists()
 
 
 @pytest.mark.parametrize(
