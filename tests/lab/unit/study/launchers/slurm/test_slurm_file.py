@@ -257,7 +257,7 @@ def test_slurm_file_without_records_returns_zero_and_prints_nothing(
 
 
 def test_slurm_file_errors_when_the_records_folder_is_gone(tmp_path: Path, fake: FakeSlurm) -> None:
-    # why: the file points at a folder that does not exist, as after a move
+    # why: eval of the text has no sourced file, so only the baked path is left, and it is gone
     copy = tmp_path / 'copy.sh'
     copy.write_text(
         slurm_file_text(
@@ -265,10 +265,64 @@ def test_slurm_file_errors_when_the_records_folder_is_gone(tmp_path: Path, fake:
         )
     )
     for call in ('squeue-full-name', 'seff-all'):
-        result = _run_bash(path=copy, call=call)
+        result = subprocess.run(
+            ['bash', '-c', f'eval "$(cat {shlex.quote(str(copy))})" && {call}'],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         assert result.returncode == 1
         assert 'not found; submit again or use tslab study slurm' in result.stderr
     assert fake.calls('squeue') == []
+
+
+def _moved(*, tmp_path: Path) -> Path:
+    """Write the file, then move the whole ``.study`` folder; return the moved file."""
+    original = tmp_path / 'one' / '.study'
+    _install(folder=original)
+    target = tmp_path / 'two'
+    target.mkdir()
+    original.rename(target / '.study')
+    return target / '.study' / SLURM_FILE
+
+
+def test_slurm_file_finds_the_records_after_the_folder_moved_in_bash(
+    tmp_path: Path, fake: FakeSlurm
+) -> None:
+    path = _moved(tmp_path=tmp_path)
+    assert _run_bash(path=path, call='seff-all').returncode == 0
+    assert fake.calls('seff') == [['1000'], ['1001']]
+
+
+@pytest.mark.skipif(shutil.which('zsh') is None, reason='needs zsh')
+def test_slurm_file_finds_the_records_after_the_folder_moved_in_zsh(
+    tmp_path: Path, fake: FakeSlurm
+) -> None:
+    path = _moved(tmp_path=tmp_path)
+    result = subprocess.run(
+        ['zsh', '-c', f'source {shlex.quote(str(path))} && seff-all'],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert fake.calls('seff') == [['1000'], ['1001']]
+
+
+def test_slurm_file_sourced_with_a_relative_path_finds_the_records(
+    tmp_path: Path, fake: FakeSlurm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _moved(tmp_path=tmp_path)
+    monkeypatch.chdir(path.parent)
+    result = _run_bash(path=Path(SLURM_FILE), call='seff-all')
+    assert result.returncode == 0
+    assert fake.calls('seff') == [['1000'], ['1001']]
+
+
+def test_slurm_file_leaves_no_helper_variable_behind(tmp_path: Path) -> None:
+    path = _install(folder=tmp_path)
+    result = _run_bash(path=path, call='echo "[${_tslab_here-unset}][${_tslab_dir-unset}]"')
+    assert result.stdout == '[unset][unset]\n'
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason='root reads any file')

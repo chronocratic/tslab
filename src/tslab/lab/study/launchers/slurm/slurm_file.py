@@ -29,6 +29,22 @@ SLURM_FILE = 'slurm.sh'
 _MIN_WIDTH = 8
 _UNKNOWN_JOB = 'Invalid job id specified'
 
+# The baked path stays the fallback; a bash or zsh source finds the records next to the file,
+# so a moved or remounted study folder keeps working. The zsh form sits in eval because bash
+# cannot parse it.
+_LOCATE_RECORDS = """\
+_tslab_here=
+if [ -n "${BASH_VERSION:-}" ]; then
+  _tslab_here=${BASH_SOURCE[0]}
+elif [ -n "${ZSH_VERSION:-}" ]; then
+  eval '_tslab_here=${(%):-%x}'
+fi
+if [ -n "$_tslab_here" ] && _tslab_dir=$(cd "$(dirname "$_tslab_here")" 2>/dev/null && pwd); then
+  _tslab_records=$_tslab_dir/submissions.jsonl
+fi
+unset _tslab_here _tslab_dir
+"""
+
 _HELPERS = """\
 # _tslab_pick <all|live|running>: sets _tslab_picked (comma-separated ids) and
 # _tslab_fell_back (1 when sacct failed and every recorded id is used). The ids are
@@ -178,7 +194,8 @@ def slurm_file_text(*, study: Study, values: CommandValues, records_path: Path) 
         f'rebuilt on every submit and resubmit.\n'
         f'# Use: source <path>/{SLURM_FILE}, then call a command by name. '
         f'Needs only SLURM on PATH.\n'
-        f'_tslab_records={shlex.quote(str(records_path.resolve()))}\n\n'
+        f'_tslab_records={shlex.quote(str(records_path.resolve()))}\n'
+        f'{_LOCATE_RECORDS}\n'
     )
     functions = '\n'.join(_function(command=command, values=values) for command in SLURM_COMMANDS)
     return header + helpers + '\n' + functions
