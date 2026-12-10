@@ -102,8 +102,9 @@ writes `.study/slurm.sh` in the study folder. The commands read the job ids
 from `submissions.jsonl` when called, so jobs queued later show up without a
 rewrite, even while a long submit still waits on the queue limits. `source` it
 and call a command by name; each one is a read-only SLURM command for the jobs
-of that study, with the full job name shown. The same commands run without sourcing as `tslab study slurm STUDY NAME` (no name
-lists them) and in a notebook as `tslab.lab.study.slurm_output`.
+of that study, with the full job name shown. The same commands run without
+sourcing as `tslab study slurm STUDY NAME` (no name lists them) and in a
+notebook as `tslab.lab.study.slurm_output`.
 
 Commands for queued and running jobs take the ids from `sacct`, so a job that
 has ended is not asked of `squeue`; on a cluster without accounting they use
