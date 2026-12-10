@@ -415,3 +415,24 @@ def test_slurm_file_fallback_says_that_sacct_did_not_answer(
     path = _install(folder=tmp_path)
     result = _run_bash(path=path, call='squeue-stock')
     assert 'sacct did not answer; asking every recorded job id' in result.stderr
+
+
+def test_slurm_file_says_which_study_it_is_for_on_a_tty(tmp_path: Path) -> None:
+    study = Study(name='demo', grids={'a': grid(short_name='a', job_name='{short_name}')})
+    text = slurm_file_text(study=study, values=VALUES, records_path=tmp_path / 'submissions.jsonl')
+    message = shlex.quote('slurm.sh: SLURM commands now for study demo')
+    assert f'\nif [ -t 2 ]; then echo {message} >&2; fi\n' in text
+    path = tmp_path / 'slurm.sh'
+    path.write_text(text)
+    assert subprocess.run(['bash', '-n', str(path)], check=False).returncode == 0
+
+
+def test_slurm_file_prints_nothing_without_a_tty_and_sourcing_returns_zero(tmp_path: Path) -> None:
+    path = _install(folder=tmp_path)
+    result = subprocess.run(
+        ['bash', '-c', f'source {shlex.quote(str(path))}'],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (result.returncode, result.stdout, result.stderr) == (0, '', '')

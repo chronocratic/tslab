@@ -106,7 +106,9 @@ of that study, with the full job name shown. In bash and zsh the commands find
 `submissions.jsonl` next to the sourced file, so a moved or renamed study folder
 keeps working; elsewhere they use the path written into the file. The same
 commands run without sourcing as `tslab study slurm STUDY NAME` (no name lists
-them) and in a notebook as `tslab.lab.study.slurm_output`.
+them) and in a notebook as `tslab.lab.study.slurm_output`. Sourcing a second
+study replaces the commands, and the last one sourced wins; in a terminal,
+sourcing prints which study the commands are for.
 
 Commands for queued and running jobs take the ids from `sacct`, so a job that
 has ended is not asked of `squeue`; on a cluster without accounting they use

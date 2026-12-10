@@ -198,7 +198,10 @@ def slurm_file_text(*, study: Study, values: CommandValues, records_path: Path) 
         f'{_LOCATE_RECORDS}\n'
     )
     functions = '\n'.join(_function(command=command, values=values) for command in SLURM_COMMANDS)
-    return header + helpers + '\n' + functions
+    notice = shlex.quote(f'{SLURM_FILE}: SLURM commands now for study {study.name}')
+    # why: the last line must not fail without a tty, or `source` would return nonzero
+    footer = f'\nif [ -t 2 ]; then echo {notice} >&2; fi\n'
+    return header + helpers + '\n' + functions + footer
 
 
 def write_slurm_file(*, study: Study, study_folder: Path) -> Path:
