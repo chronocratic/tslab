@@ -28,7 +28,7 @@ from tslab.lab.study.launchers.slurm.slurm_file import (
     slurm_file_text,
     write_slurm_file,
 )
-from tslab.lab.study.records import append_job, JobKind
+from tslab.lab.study.records import append_job, JobKind, submission_in_progress
 
 STUDY = Study(name='aug', grids={'a': grid(short_name='a', job_name='{short_name}_{seed}')})
 VALUES = CommandValues(job_ids=('1000', '1001'), width=8, start='2026-11-01')
@@ -253,6 +253,48 @@ def test_slurm_file_without_records_returns_zero_and_prints_nothing(
     assert (result.returncode, result.stdout, result.stderr) == (0, '', '')
     assert fake.calls('squeue') == []
     assert fake.calls('sacct') == []
+
+
+def test_slurm_file_errors_when_the_records_folder_is_gone(tmp_path: Path, fake: FakeSlurm) -> None:
+    # why: the file points at a folder that does not exist, as after a move
+    copy = tmp_path / 'copy.sh'
+    copy.write_text(
+        slurm_file_text(
+            study=STUDY, values=VALUES, records_path=tmp_path / 'gone' / 'submissions.jsonl'
+        )
+    )
+    for call in ('squeue-full-name', 'seff-all'):
+        result = _run_bash(path=copy, call=call)
+        assert result.returncode == 1
+        assert 'not found; submit again or use tslab study slurm' in result.stderr
+    assert fake.calls('squeue') == []
+
+
+def test_slurm_file_ignores_an_empty_job_id(tmp_path: Path, fake: FakeSlurm) -> None:
+    path = _install(folder=tmp_path, ids=('1000',))
+    with (tmp_path / 'submissions.jsonl').open('a') as handle:
+        handle.write('{"job_id": "", "kind": "run"}\n')
+    append_job(
+        path=tmp_path / 'submissions.jsonl',
+        record=_record(job_id='1001', time='2026-11-02T11:00:00+00:00'),
+    )
+    assert _run_bash(path=path, call='seff-all').returncode == 0
+    assert fake.calls('seff') == [['1000'], ['1001']]
+
+
+def test_submit_writes_slurm_file_while_holding_submission_lock(
+    project: Path, fake: FakeSlurm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held: list[bool] = []
+    real_write = slurm_backend.write_slurm_file
+
+    def spy(*, study: Study, study_folder: Path) -> Path:
+        held.append(submission_in_progress(study_folder=study_folder))
+        return real_write(study=study, study_folder=study_folder)
+
+    monkeypatch.setattr(slurm_backend, 'write_slurm_file', spy)
+    submit_study(project=project)
+    assert held == [True]
 
 
 def test_slurm_file_quotes_a_records_path_with_spaces(tmp_path: Path, fake: FakeSlurm) -> None:

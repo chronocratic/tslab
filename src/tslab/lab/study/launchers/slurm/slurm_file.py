@@ -33,10 +33,16 @@ _HELPERS = """\
 # _tslab_pick <all|live|running>: sets _tslab_picked (comma-separated ids) and
 # _tslab_fell_back (1 when sacct failed and every recorded id is used). The ids are
 # read from the records file at call time, in first-seen order, without duplicates.
+# A missing records folder is an error (1); a missing file only means no jobs yet.
 _tslab_pick() {
   _tslab_fell_back=0
-  _tslab_job_ids=$(grep -o '"job_id": "[0-9]*"' "$_tslab_records" 2>/dev/null \\
-    | grep -o '[0-9]*' | awk '!seen[$0]++' | paste -sd, -)
+  _tslab_picked=
+  if [ ! -d "$(dirname "$_tslab_records")" ]; then
+    echo "slurm.sh: $_tslab_records not found; submit again or use tslab study slurm" >&2
+    return 1
+  fi
+  _tslab_job_ids=$(grep -o '"job_id": "[0-9][0-9]*"' "$_tslab_records" 2>/dev/null \\
+    | grep -o '[0-9][0-9]*' | awk '!seen[$0]++' | paste -sd, -)
   _tslab_picked=$_tslab_job_ids
   [ -n "$_tslab_job_ids" ] || return 0
   [ "$1" = all ] && return 0
@@ -136,7 +142,7 @@ def _function(*, command: SlurmCommand, values: CommandValues) -> str:
         f'# {command.name}: {command.description}\n'
         f'{command.name}() {{\n'
         f'  local id\n'
-        f'  _tslab_pick {command.scope.value}\n'
+        f'  _tslab_pick {command.scope.value} || return $?\n'
         f'  [ -n "$_tslab_picked" ] || return 0\n'
         f'{body}\n'
         f'}}\n'
