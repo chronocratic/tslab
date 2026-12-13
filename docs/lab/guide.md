@@ -11,6 +11,7 @@ only when `tslab.ml` is imported. See [Seeding](run-options.md#seeding) and
 
 getting-started
 concepts
+glossary
 resume-and-failures
 run-options
 configs-and-presets

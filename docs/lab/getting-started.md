@@ -29,8 +29,8 @@ lines to add are logged. `--layout standalone` skips the linking.
 
 ## A first stage and run
 
-A stage is a function with keyword-only arguments. The decorator caches its result
-by a fingerprint of its settings and inputs:
+A {term}`stage` is a function with keyword-only arguments. The decorator caches its result
+by a {term}`fingerprint` of its settings and inputs:
 
 ```python
 import numpy as np
@@ -51,8 +51,11 @@ with tslab.lab.Run(config=config, root=Path('runs'), relative_path=Path('experim
     measure(run=run, scale=config.scale)
 ```
 
-Run the script again: the stage loads its result. Change `--scale` and only the
-affected stage runs again. The lab seeds Python `random` and NumPy; for torch, see
+Each call of a stage in a run is an {term}`instance`, here `measure[default]`.
+Caching, states and `tslab status` work per instance.
+
+Run the script again: the instance loads its result. Change `--scale` and only the
+affected instances run again. The lab seeds Python `random` and NumPy; for torch, see
 [Seeding](run-options.md#seeding).
 
 ## What runs again, and what does not
@@ -76,11 +79,11 @@ the content behind a plain path. Two changes therefore reuse an old result:
 - **Changed stage code.** Bump `version` in the decorator (`version=2`) when a
   change can change the result.
 
-## Check that every stage succeeded
+## Check that every instance succeeded
 
-A failing stage does not stop the run. It is recorded as `failed`, the stages
-that receive its result as `skipped`, and the run still ends as `finished`
-with exit code 0. Check the run before you use its results:
+A failing instance does not stop the run. It is recorded as `failed`, the
+instances that receive its result as `skipped`, and the run still ends as
+`finished` with exit code 0 (see {term}`run state`). Check the run before you use its results:
 
 ```bash
 uv run tslab status runs/experiment --exit-code

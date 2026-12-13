@@ -32,8 +32,9 @@ Your script chooses the order of stages. Each stage call saves an artifact and a
 fingerprint of its settings and inputs. Run the script again to load matching
 results. Change a setting and TSLab recomputes the affected stages and their
 downstream work, not the whole run. If a stage fails, inspect the run and
-continue from the work already saved. See [Concepts](lab/concepts.md) and
-[Resume and failures](lab/resume-and-failures.md).
+continue from the work already saved. See [Concepts](lab/concepts.md),
+[Resume and failures](lab/resume-and-failures.md) and the
+[glossary](lab/glossary.md) of the words TSLab uses.
 
 ## Seeding
 

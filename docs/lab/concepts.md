@@ -1,5 +1,7 @@
 # Concepts
 
+Every term in bold here is also in the [glossary](glossary.md).
+
 ## Run, stage, instance
 
 - A **run** is one execution context:
