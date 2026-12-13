@@ -55,6 +55,40 @@ Run the script again: the stage loads its result. Change `--scale` and only the
 affected stage runs again. The lab seeds Python `random` and NumPy; for torch, see
 [Seeding](run-options.md#seeding).
 
+## What runs again, and what does not
+
+A fingerprint covers the settings and inputs of a stage, not its code and not
+the content behind a plain path. Two changes therefore reuse an old result:
+
+- **A file edited at the same path.** A `Path` setting is fingerprinted as
+  text. Pass the file as an artifact instead, so its content counts:
+
+  ```python
+  @tslab.lab.stage(name='measure', output=tslab.lab.Metrics, version=1)
+  def measure(*, run: tslab.lab.Run, data: tslab.lab.Json) -> tslab.lab.Metrics: ...
+
+
+  measure(run=run, data=tslab.lab.Json.external(path=Path('data/values.json')))
+  ```
+
+  `Json` reads a JSON file; for another format, write
+  [an artifact](extending.md#an-artifact).
+- **Changed stage code.** Bump `version` in the decorator (`version=2`) when a
+  change can change the result.
+
+## Check that every stage succeeded
+
+A failing stage does not stop the run. It is recorded as `failed`, the stages
+that receive its result as `skipped`, and the run still ends as `finished`
+with exit code 0. Check the run before you use its results:
+
+```bash
+uv run tslab status runs/experiment --exit-code
+```
+
+It returns 0 when every instance is `done` and 4 when any failed or was
+skipped. See [Resume and failures](resume-and-failures.md).
+
 ## Run a study
 
 ```bash

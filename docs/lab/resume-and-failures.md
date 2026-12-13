@@ -20,7 +20,10 @@ An exception inside a stage does not stop the run:
 - every instance that receives its result is `skipped`;
 - the other instances run normally;
 - at the end, the run prints a summary of failed and skipped instances, and
-  the trackers receive a `failed` status.
+  the trackers receive a `failed` status;
+- the process still exits with code 0 and `status.json` says `finished`:
+  `finished` means the `with Run` block completed, not that every instance is
+  `done`.
 
 Fix the cause and run again: only the failed and skipped instances run.
 `--run.fail-fast` re-raises the first error instead, which is handy while
@@ -28,8 +31,18 @@ debugging.
 
 ## Checking from a script
 
-A failed instance does not raise out of the run, so a script that needs to know
-reads `status.json`:
+A failed instance does not raise out of the run, so check the run before you
+use or publish its results. From a shell, `--exit-code` turns the state into
+the exit code:
+
+```bash
+uv run tslab status runs/experiment --exit-code
+```
+
+It returns 0 when every instance is `done` and 4 when any instance failed or
+was skipped; the other codes are in the [agent guide](agents.md#exit-codes).
+
+From Python, read `status.json`:
 
 ```python
 from tslab.lab.core.paths import STATUS_FILE
@@ -37,10 +50,10 @@ from tslab.lab.core.status import read_status
 from tslab.lab.enums import InstanceState
 
 snapshot = read_status(path=run_folder / STATUS_FILE)
-failed = [
+not_done = [
     instance_id
     for instance_id, record in snapshot.instances.items()
-    if record.state is InstanceState.FAILED
+    if record.state is not InstanceState.DONE
 ]
 ```
 
