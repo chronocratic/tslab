@@ -74,8 +74,8 @@ the content behind a plain path. Two changes therefore reuse an old result:
   measure(run=run, data=tslab.lab.Json.external(path=Path('data/values.json')))
   ```
 
-  `Json` reads a JSON file; for another format, write
-  [an artifact](extending.md#an-artifact).
+  `Json` reads a JSON file; for CSV, Parquet or any other format, use a
+  [data folder](extending.md#a-data-folder).
 - **Changed stage code.** Bump `version` in the decorator (`version=2`) when a
   change can change the result.
 

@@ -35,8 +35,49 @@ records the torch metadata. See [Seeding](run-options.md#seeding).
 
 ## An artifact
 
-Subclass `tslab.lab.Artifact`, set `FILE_NAME`, and implement `save(*, directory)`
-and the class method `_from_file(cls, *, path)`.
+Subclass `tslab.lab.Artifact` and implement `save(*, directory)` and the class
+method `load(cls, *, directory)`: `save` writes the files into a folder, `load`
+reads them back.
+
+### A data folder
+
+`external` brings an outside folder in through `load`, fingerprinted by the
+content of every file in it. This small artifact makes any data folder (CSV,
+Parquet, text) a stage input, so editing a file runs the stages that use it
+again:
+
+```python
+import shutil
+from pathlib import Path
+from typing import Self
+
+import tslab.lab
+
+
+class DataFolder(tslab.lab.Artifact):
+    """A folder of data files, fingerprinted by the content of every file."""
+
+    def __init__(self, *, path: Path) -> None:
+        self.path = path
+
+    def save(self, *, directory: Path) -> None:
+        shutil.copytree(self.path, directory, dirs_exist_ok=True)
+
+    @classmethod
+    def load(cls, *, directory: Path) -> Self:
+        return cls(path=directory)
+
+
+@tslab.lab.stage(name='fit', output=tslab.lab.Metrics, version=1)
+def fit(*, run: tslab.lab.Run, data: DataFolder) -> tslab.lab.Metrics:
+    rows = (data.path / 'train.csv').read_text().splitlines()
+    ...
+
+
+fit(run=run, data=DataFolder.external(path=Path('data')))
+```
+
+The folder is not copied into the run folder: the stage reads it where it is.
 
 ## A tracker
 
