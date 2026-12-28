@@ -4,6 +4,7 @@ Needs the ``analysis`` extra.
 """
 
 from tslab.lab.analysis.cd_diagram import cd_diagram, CdDiagram, CdStyle, critical_difference
+from tslab.lab.analysis.forest_plot import forest_plot, median_intervals
 from tslab.lab.analysis.numbers import (
     number_key,
     NumberKind,
@@ -69,10 +70,12 @@ __all__ = [
     'clustered_spearman',
     'correlations',
     'critical_difference',
+    'forest_plot',
     'friedman',
     'holm_adjust',
     'kendall_permutation_test',
     'load_results',
+    'median_intervals',
     'method_matrix',
     'missing_runs',
     'number_key',
