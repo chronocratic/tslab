@@ -31,7 +31,7 @@ from tslab.lab.analysis.stats.paired import (
     wilcoxon_paired,
 )
 from tslab.lab.analysis.stats.ranks import average_ranks, friedman, FriedmanTest, per_unit_ranks
-from tslab.lab.analysis.style import paper_style
+from tslab.lab.analysis.style import centered_color_scale, ColorScale, paper_style, plain_log_ticks
 
 __all__ = [
     'NUMBERS_STEM',
@@ -41,6 +41,7 @@ __all__ = [
     'Caption',
     'CdDiagram',
     'CdStyle',
+    'ColorScale',
     'Direction',
     'FigureFormat',
     'FriedmanTest',
@@ -52,6 +53,7 @@ __all__ = [
     'average_ranks',
     'bootstrap_median',
     'cd_diagram',
+    'centered_color_scale',
     'correlations',
     'critical_difference',
     'friedman',
@@ -64,6 +66,7 @@ __all__ = [
     'pairwise_wilcoxon',
     'paper_style',
     'per_unit_ranks',
+    'plain_log_ticks',
     'rank_agreement',
     'rank_biserial',
     'show',
