@@ -10,6 +10,13 @@ in [`changelog.d/`](changelog.d/) and assembled here at release time. See
 
 <!-- towncrier release notes start -->
 
+## v0.1.0a2 (2026-12-28)
+
+### Added
+
+- feat: add comparison figures and rank tests to the analysis tools: `pairwise_heatmap` and `forest_plot` (with `median_intervals`) draw method comparisons, and `pairwise_consistency` compares methods by sign when there are too few datasets for a Wilcoxon test. `clustered_spearman`, `kendall_permutation_test` and `stouffer` cover correlations between scores and the combination of p-values. `AnalysisMetric` builds axis labels from an optional `symbol`, and `plain_log_ticks` and `centered_color_scale` help with log axes and heatmaps. `NumberKind.PERCENT` writes a ratio as a whole percentage, and `NumberKind.P` now writes p-values of at least 0.001 with three decimals. `tslab.lab.analysis.stats` is now a package: direct imports from it need the new module, such as `tslab.lab.analysis.stats.paired`, while imports from `tslab.lab.analysis` are unchanged. ([#13](https://github.com/chronocratic/tslab/issues/13))
+
+
 ## v0.1.0a1 (2026-11-12)
 
 First alpha release.
