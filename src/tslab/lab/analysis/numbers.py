@@ -60,6 +60,8 @@ _TEXT_ESCAPES = str.maketrans(
     }
 )
 _ZERO_P_VALUE = r'<10^{-300}'
+# p-values below this are written in scientific notation, the rest as decimals.
+_SMALLEST_DECIMAL_P = 0.001
 
 
 class NumberKind(StrEnum):
@@ -123,6 +125,8 @@ def _p_value(value: float | str) -> str:
     number = float(value)
     if number == 0:
         return _ensure_math(text=_ZERO_P_VALUE)
+    if number >= _SMALLEST_DECIMAL_P:
+        return _ensure_math(text=f'{number:.3f}')
     mantissa, exponent = f'{number:.1e}'.split('e')
     return _ensure_math(text=rf'{mantissa}\times10^{{{int(exponent)}}}')
 
