@@ -20,22 +20,17 @@ from tslab.lab.analysis.results import (
     method_matrix,
     missing_runs,
 )
-from tslab.lab.analysis.stats import (
-    annotate_tests,
-    average_ranks,
-    bootstrap_median,
-    correlations,
-    Direction,
-    friedman,
-    FriedmanTest,
-    holm_adjust,
+from tslab.lab.analysis.stats.bootstrap import bootstrap_median
+from tslab.lab.analysis.stats.correlation import correlations, rank_agreement
+from tslab.lab.analysis.stats.direction import Direction
+from tslab.lab.analysis.stats.p_values import annotate_tests, holm_adjust
+from tslab.lab.analysis.stats.paired import (
     PairedTest,
     pairwise_wilcoxon,
-    per_unit_ranks,
-    rank_agreement,
     rank_biserial,
     wilcoxon_paired,
 )
+from tslab.lab.analysis.stats.ranks import average_ranks, friedman, FriedmanTest, per_unit_ranks
 from tslab.lab.analysis.style import paper_style
 
 __all__ = [

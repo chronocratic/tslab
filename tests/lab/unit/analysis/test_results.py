@@ -14,7 +14,7 @@ from tslab.lab.analysis.results import (
     method_matrix,
     missing_runs,
 )
-from tslab.lab.analysis.stats import Direction
+from tslab.lab.analysis.stats.direction import Direction
 from tslab.lab.study import DEFAULT_RUN_SETTINGS, Grid, Study
 from tslab.lab.study.definition.loading import load_study
 

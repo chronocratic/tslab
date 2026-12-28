@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from tslab.lab.analysis.stats import Direction
+from tslab.lab.analysis.stats.direction import Direction
 from tslab.lab.core.paths import require_path
 from tslab.lab.enums import InstanceState
 from tslab.lab.study.definition.columns import (
