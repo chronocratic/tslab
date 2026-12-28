@@ -249,6 +249,9 @@ write_numbers(numbers=numbers, output=output, source='analysis.ipynb', now=datet
 In LaTeX, `\input{results_numbers}` and then `\res{friedman-accuracy-p}`. Text values (`NumberKind.TEXT`) are escaped for LaTeX, and `number_key` raises on a part that TeX cannot take in a macro name (`% \ { } # & ~ ^`). A rerun updates
 the paper and no number is copied by hand.
 
+`NumberKind.PERCENT` takes a ratio and writes a whole percentage: 0.873 becomes 87, and the
+`raw` column keeps 0.873. The percent sign is not written, so type `\%` after `\res{...}`.
+
 ## The template notebook
 
 A project made by `tslab new` has `notebooks/analysis.ipynb`. It loads the results, lists the

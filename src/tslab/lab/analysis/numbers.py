@@ -73,6 +73,7 @@ class NumberKind(StrEnum):
     P = 'p'
     COUNT = 'count'
     TEXT = 'text'
+    PERCENT = 'percent'
 
 
 type NumberRecord = tuple[str, float | str, NumberKind]
@@ -135,6 +136,11 @@ def _count(value: float | str) -> str:
     return _ensure_math(text=str(round(float(value))))
 
 
+def _percent(value: float | str) -> str:
+    # why: no sign, so the text writes its own after the macro
+    return _ensure_math(text=f'{float(value):.0%}'.removesuffix('%'))
+
+
 def _text(value: float | str) -> str:
     return str(value).translate(_TEXT_ESCAPES)
 
@@ -146,6 +152,7 @@ _FORMATTERS: Mapping[NumberKind, Callable[[float | str], str]] = {
     NumberKind.P: _p_value,
     NumberKind.COUNT: _count,
     NumberKind.TEXT: _text,
+    NumberKind.PERCENT: _percent,
 }
 _ACCEPTED: Mapping[NumberKind, type | tuple[type, ...]] = {
     NumberKind.SCORE: (int, float),
@@ -154,6 +161,7 @@ _ACCEPTED: Mapping[NumberKind, type | tuple[type, ...]] = {
     NumberKind.P: (int, float),
     NumberKind.COUNT: (int, float),
     NumberKind.TEXT: str,
+    NumberKind.PERCENT: (int, float),
 }
 
 
