@@ -4,7 +4,6 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from functools import cache
 import itertools
-import math
 
 import numpy as np
 import pandas as pd
@@ -19,7 +18,6 @@ __all__ = [
     'clustered_spearman',
     'correlations',
     'kendall_permutation_test',
-    'partial_kendall',
     'rank_agreement',
 ]
 
@@ -211,10 +209,6 @@ class KendallTest:
     p_value: float
 
 
-def _complete_rows(series: Sequence[pd.Series]) -> np.ndarray:
-    return pd.concat(series, axis=1, join='inner').dropna().to_numpy(dtype=float).T
-
-
 def _sign_matrix(values: np.ndarray) -> np.ndarray:
     return np.sign(values[:, None] - values[None, :]).astype(np.int8)
 
@@ -248,37 +242,12 @@ def _random_pair_codes(*, n: int, rng: np.random.Generator, resamples: int) -> I
 
 
 def _tau_b(*, signs: np.ndarray, other: np.ndarray) -> np.ndarray:
-    """Tau-b from pair signs, for one variable or one row per ordering of it."""
+    """Tau-b from pair signs, with one row of ``signs`` per ordering."""
     # reordering a variable keeps its number of untied pairs
-    untied = np.count_nonzero(np.atleast_2d(signs)[0]) * np.count_nonzero(other)
+    untied = np.count_nonzero(signs[0]) * np.count_nonzero(other)
     # why: int64 signs widen the int8 product, so the sum cannot overflow
     with np.errstate(divide='ignore', invalid='ignore'):
         return (signs @ other.astype(np.int64)) / np.sqrt(untied)
-
-
-def partial_kendall(*, x: pd.Series, y: pd.Series, z: pd.Series) -> float:
-    """Return the partial Kendall tau of ``x`` and ``y`` given ``z``.
-
-    It is a descriptive value. It is generally not 0 when ``z`` is the only link between
-    ``x`` and ``y`` (about 0.18 for normal ``x = z + 0.5 noise`` and ``y = z + 0.5 noise``),
-    so a positive value alone does not show agreement beyond ``z``.
-
-    Args:
-        x: First score, indexed by unit.
-        y: Second score.
-        z: The score whose influence is taken out.
-
-    Returns:
-        ``(t_xy - t_xz t_yz) / sqrt((1 - t_xz^2)(1 - t_yz^2))`` over the shared, complete
-        rows; NaN when ``z`` ranks ``x`` or ``y`` perfectly or a tau is undefined.
-    """
-    signs_x, signs_y, signs_z = (_observed_signs(values) for values in _complete_rows([x, y, z]))
-    t_xy = float(_tau_b(signs=signs_x, other=signs_y))
-    t_xz = float(_tau_b(signs=signs_x, other=signs_z))
-    t_yz = float(_tau_b(signs=signs_y, other=signs_z))
-    denominator = math.sqrt((1 - t_xz**2) * (1 - t_yz**2))
-    # why: a NaN tau gives a NaN denominator, which is not above 0 either
-    return (t_xy - t_xz * t_yz) / denominator if denominator > 0 else float('nan')
 
 
 def kendall_permutation_test(
@@ -306,7 +275,7 @@ def kendall_permutation_test(
         The test over the rows that are complete in ``x`` and ``y``. Values that are
         undefined (fewer than 3 such rows or a constant variable) are NaN.
     """
-    values = _complete_rows([x, y])
+    values = pd.concat([x, y], axis=1, join='inner').dropna().to_numpy(dtype=float).T
     n = values.shape[1]
     if n < _MIN_KENDALL_ROWS:
         return KendallTest(n=n, tau=float('nan'), p_value=float('nan'))

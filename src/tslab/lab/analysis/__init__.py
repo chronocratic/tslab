@@ -29,7 +29,6 @@ from tslab.lab.analysis.stats.correlation import (
     correlations,
     kendall_permutation_test,
     KendallTest,
-    partial_kendall,
     rank_agreement,
 )
 from tslab.lab.analysis.stats.direction import Direction
@@ -84,7 +83,6 @@ __all__ = [
     'pairwise_heatmap',
     'pairwise_wilcoxon',
     'paper_style',
-    'partial_kendall',
     'per_unit_ranks',
     'plain_log_ticks',
     'rank_agreement',

@@ -195,19 +195,25 @@ groups = pd.Series({dataset: dataset.split('-')[0] for dataset in p_values})
 combined = stouffer(p_values=pd.Series(p_values), groups=groups)
 ```
 
-`partial_kendall(x=..., y=..., z=...)` returns the partial tau, the agreement of `x` and `y`
-corrected for a third score `z`. It is a descriptive value without a test: it is generally not 0
-when `z` is the only link between `x` and `y` (about 0.18 for normal `x = z + 0.5 noise` and
-`y = z + 0.5 noise`), so a positive value alone does not show agreement beyond `z`:
+To ask whether score `x` ranks the methods like `y` better than a score `z` does, take one
+tau per dataset for each and compare them in pairs. `z` may rank in the reverse direction, so
+its tau counts by size:
 
 ```python
-from tslab.lab.analysis import partial_kendall
+from tslab.lab.analysis import rank_agreement, wilcoxon_paired
 
-means = scores.groupby('recipe')[['metric/accuracy', 'metric/f1', 'metric/clean']].mean()
-partial_tau = partial_kendall(
-    x=means['metric/accuracy'], y=means['metric/f1'], z=means['metric/clean']
+x, y, z = (
+    scores.pivot_table(index='dataset', columns='recipe', values=column)
+    for column in ('metric/accuracy', 'metric/f1', 'metric/clean')
 )
+tau_x = rank_agreement(left=x, right=y)
+tau_z = rank_agreement(left=z, right=y)
+predictors = wilcoxon_paired(left=tau_x, right=tau_z.abs())
 ```
+
+This compares two predictors of `y`; it does not show that `x` agrees with `y` beyond `z`.
+With 5 datasets or fewer the test cannot reach a 0.05 level, so count the datasets where
+`tau_x` is larger than `tau_z.abs()` instead.
 
 ## Save into the output tree
 

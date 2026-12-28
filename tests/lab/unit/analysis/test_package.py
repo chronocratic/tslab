@@ -40,7 +40,6 @@ EXPECTED = {
     'pairwise_heatmap',
     'pairwise_wilcoxon',
     'paper_style',
-    'partial_kendall',
     'per_unit_ranks',
     'plain_log_ticks',
     'rank_agreement',

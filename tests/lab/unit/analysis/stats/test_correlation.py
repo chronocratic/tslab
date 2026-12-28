@@ -12,7 +12,6 @@ from tslab.lab.analysis.stats.correlation import (
     ClusteredCorrelation,
     correlations,
     kendall_permutation_test,
-    partial_kendall,
     rank_agreement,
 )
 
@@ -113,65 +112,20 @@ def test_clustered_spearman_is_nan_for_a_constant_variable() -> None:
 
 def normal_series(*, size: int, seed: int) -> list[pd.Series]:
     rng = np.random.default_rng(seed)
-    return [pd.Series(rng.normal(size=size)) for _ in range(3)]
-
-
-def formula_partial_tau(x: pd.Series, y: pd.Series, z: pd.Series) -> float:
-    t_xy, t_xz, t_yz = (scipy.stats.kendalltau(a, b).statistic for a, b in ((x, y), (x, z), (y, z)))
-    return float((t_xy - t_xz * t_yz) / math.sqrt((1 - t_xz**2) * (1 - t_yz**2)))
+    return [pd.Series(rng.normal(size=size)) for _ in range(2)]
 
 
 def tied_series(*, size: int) -> list[pd.Series]:
     rng = np.random.default_rng(size)
-    return [pd.Series(rng.integers(0, 4, size=size).astype(float)) for _ in range(3)]
+    return [pd.Series(rng.integers(0, 4, size=size).astype(float)) for _ in range(2)]
 
 
 @pytest.mark.parametrize('size', [8, 30])
 def test_kendall_tau_matches_scipy_with_ties(size: int) -> None:
-    x, y, _ = tied_series(size=size)
+    x, y = tied_series(size=size)
     result = kendall_permutation_test(x=x, y=y, rng=np.random.default_rng(0), resamples=99)
     assert result.n == size
     assert result.tau == pytest.approx(scipy.stats.kendalltau(x, y).statistic)
-
-
-@pytest.mark.parametrize('size', [8, 30])
-def test_partial_kendall_follows_the_formula_with_ties(size: int) -> None:
-    x, y, z = tied_series(size=size)
-    assert partial_kendall(x=x, y=y, z=z) == pytest.approx(formula_partial_tau(x, y, z))
-
-
-def test_partial_kendall_follows_the_formula() -> None:
-    x, y, z = normal_series(size=12, seed=3)
-    assert partial_kendall(x=x, y=y, z=z) == pytest.approx(formula_partial_tau(x, y, z))
-
-
-def test_partial_kendall_drops_incomplete_rows_and_pairs_on_the_index() -> None:
-    x, y, z = normal_series(size=8, seed=4)
-    z.iloc[0] = np.nan
-    expected = formula_partial_tau(x[1:], y[1:], z[1:])
-    shuffled = z.sample(frac=1, random_state=0)
-    assert partial_kendall(x=x, y=y.iloc[::-1], z=shuffled) == pytest.approx(expected)
-
-
-def test_partial_kendall_is_nan_when_z_ranks_x_perfectly() -> None:
-    x = pd.Series([1.0, 2.0, 3.0, 4.0])
-    y = pd.Series([2.0, 1.0, 4.0, 3.0])
-    assert math.isnan(partial_kendall(x=x, y=y, z=2 * x))
-
-
-@pytest.mark.parametrize(
-    ('x', 'z'),
-    [
-        ([1.0, np.nan, np.nan, np.nan], [1.0, 3.0, 2.0, 4.0]),
-        ([1.0] * 4, [1.0, 3.0, 2.0, 4.0]),
-        ([1.0, 3.0, 2.0, 4.0], [1.0] * 4),
-    ],
-)
-def test_partial_kendall_is_nan_without_rows_or_spread(x: list[float], z: list[float]) -> None:
-    with warnings.catch_warnings():
-        warnings.simplefilter('error')
-        value = partial_kendall(x=pd.Series(x), y=pd.Series([2.0, 1.0, 4.0, 3.0]), z=pd.Series(z))
-    assert math.isnan(value)
 
 
 def test_kendall_drops_incomplete_rows() -> None:
@@ -189,7 +143,7 @@ def test_kendall_perfect_ranking_of_nine_is_half_the_identity_weight() -> None:
 
 
 def test_kendall_exact_p_equals_a_loop_over_the_orderings() -> None:
-    x, y, _ = normal_series(size=5, seed=5)
+    x, y = normal_series(size=5, seed=5)
     observed = scipy.stats.kendalltau(x, y).statistic
     null = np.array(
         [
@@ -212,13 +166,13 @@ def test_kendall_random_orderings_never_give_zero() -> None:
 
 
 def test_kendall_independent_values_are_not_significant() -> None:
-    x, y, _ = normal_series(size=30, seed=2)
+    x, y = normal_series(size=30, seed=2)
     result = kendall_permutation_test(x=x, y=y, rng=np.random.default_rng(0), resamples=999)
     assert 0.05 < result.p_value < 0.95
 
 
 def test_kendall_pairs_series_on_their_index() -> None:
-    x, y, _ = normal_series(size=8, seed=6)
+    x, y = normal_series(size=8, seed=6)
     first = kendall_permutation_test(x=x, y=y, rng=np.random.default_rng(0))
     second = kendall_permutation_test(x=x, y=y.iloc[::-1], rng=np.random.default_rng(0))
     assert first == second
