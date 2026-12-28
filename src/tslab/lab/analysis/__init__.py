@@ -21,7 +21,15 @@ from tslab.lab.analysis.results import (
     missing_runs,
 )
 from tslab.lab.analysis.stats.bootstrap import bootstrap_median
-from tslab.lab.analysis.stats.correlation import correlations, rank_agreement
+from tslab.lab.analysis.stats.correlation import (
+    clustered_spearman,
+    ClusteredCorrelation,
+    correlations,
+    kendall_permutation_test,
+    KendallTest,
+    partial_kendall,
+    rank_agreement,
+)
 from tslab.lab.analysis.stats.direction import Direction
 from tslab.lab.analysis.stats.p_values import annotate_tests, holm_adjust
 from tslab.lab.analysis.stats.paired import (
@@ -42,10 +50,12 @@ __all__ = [
     'Caption',
     'CdDiagram',
     'CdStyle',
+    'ClusteredCorrelation',
     'ColorScale',
     'Direction',
     'FigureFormat',
     'FriedmanTest',
+    'KendallTest',
     'NumberKind',
     'OutputFolder',
     'PairedTest',
@@ -55,10 +65,12 @@ __all__ = [
     'bootstrap_median',
     'cd_diagram',
     'centered_color_scale',
+    'clustered_spearman',
     'correlations',
     'critical_difference',
     'friedman',
     'holm_adjust',
+    'kendall_permutation_test',
     'load_results',
     'method_matrix',
     'missing_runs',
@@ -67,6 +79,7 @@ __all__ = [
     'pairwise_consistency',
     'pairwise_wilcoxon',
     'paper_style',
+    'partial_kendall',
     'per_unit_ranks',
     'plain_log_ticks',
     'rank_agreement',

@@ -1,14 +1,36 @@
-"""Correlations between score columns and between score tables."""
+"""Correlations between score columns and tables, and tests that respect dependent rows."""
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from functools import cache
+import itertools
 
+import numpy as np
 import pandas as pd
 import scipy.stats
 
 from tslab.lab.analysis.stats.p_values import annotate_tests, DEFAULT_ALPHA
 from tslab.lab.analysis.stats.paired import DEFAULT_MIN_PAIRS
 
-__all__ = ['correlations', 'rank_agreement']
+__all__ = [
+    'ClusteredCorrelation',
+    'KendallTest',
+    'clustered_spearman',
+    'correlations',
+    'kendall_permutation_test',
+    'partial_kendall',
+    'rank_agreement',
+]
+
+DEFAULT_CLUSTERED_RESAMPLES = 999
+DEFAULT_KENDALL_RESAMPLES = 99_999
+# Rounding in a resampled rho must not break a tie with the observed one.
+_TIE_TOLERANCE = 1e-12
+# Up to this many rows every ordering is enumerated (9! = 362,880).
+_MAX_EXACT_ROWS = 9
+_MIN_KENDALL_ROWS = 3
+# Pair signs held at once when orderings are drawn at random, to bound memory.
+_BLOCK_CELLS = 4_000_000
 
 
 def rank_agreement(*, left: pd.DataFrame, right: pd.DataFrame) -> pd.Series:
@@ -74,3 +96,257 @@ def correlations(
         )
     table = pd.DataFrame(rows, columns=['column', 'n', 'rho', 'p_value'])
     return annotate_tests(table=table, alpha=alpha)
+
+
+@dataclass(frozen=True, kw_only=True)
+class ClusteredCorrelation:
+    """A Spearman correlation tested with whole blocks of rows moved together.
+
+    Attributes:
+        n: Number of complete rows.
+        rho: Spearman correlation over all rows, NaN when a variable is constant.
+        p_value: Two-sided permutation p-value, NaN when it cannot be computed.
+    """
+
+    n: int
+    rho: float
+    p_value: float
+
+
+def _spearman(x: np.ndarray, y: np.ndarray) -> float:
+    if x.size == 0 or np.ptp(x) == 0 or np.ptp(y) == 0:
+        return float('nan')
+    return float(scipy.stats.spearmanr(x, y).statistic)
+
+
+def _group_codes(*, rows: pd.DataFrame, columns: Sequence[str]) -> np.ndarray:
+    """Number the distinct value combinations of ``columns``, in order of first appearance."""
+    if not columns:
+        return np.zeros(len(rows), dtype=int)
+    return rows.groupby(list(columns), sort=False).ngroup().to_numpy()
+
+
+def clustered_spearman(  # noqa: PLR0913 # why: keyword-only public API; each option is documented
+    *,
+    frame: pd.DataFrame,
+    x: str,
+    y: str,
+    strata: Sequence[str],
+    label: str,
+    keys: Sequence[str],
+    rng: np.random.Generator,
+    resamples: int = DEFAULT_CLUSTERED_RESAMPLES,
+) -> ClusteredCorrelation:
+    """Test a Spearman correlation when rows share strata and labels.
+
+    Rows with the same stratum and label form a block (for example the rows of one model
+    on one dataset). Each resample permutes the labels within every stratum and moves whole
+    blocks of ``y``: the row of a (stratum, label, key) takes the ``y`` of the permuted
+    label with the same key. A row whose counterpart is missing is left out of that
+    resample.
+
+    Args:
+        frame: One row per stratum, label and key.
+        x: First score column.
+        y: Second score column, the one that is permuted.
+        strata: Columns whose values labels never cross, such as the dataset.
+        label: Column of the labels that are exchangeable under the null, such as the model.
+        keys: Columns that tell the rows of one block apart, such as the seed.
+        rng: Random generator, so a seed makes the result repeatable.
+        resamples: Number of random relabelings.
+
+    Returns:
+        The correlation. The p-value is ``(1 + exceed) / (resamples + 1)``, where a resample
+        with an undefined rho counts as exceeding. It is NaN when rho is undefined or when no
+        stratum has two labels.
+
+    Raises:
+        ValueError: If two rows share the strata, label and keys.
+    """
+    identity = list(dict.fromkeys([*strata, label, *keys]))
+    rows = frame[list(dict.fromkeys([*identity, x, y]))].dropna()
+    repeated = rows[rows.duplicated(subset=identity)]
+    if not repeated.empty:
+        first = repeated.iloc[0][identity].to_dict()
+        message = f'more than one row for {first}; add a column to keys or average the rows'
+        raise ValueError(message)
+    x_values, y_values = rows[x].to_numpy(dtype=float), rows[y].to_numpy(dtype=float)
+    rho = _spearman(x_values, y_values)
+    block_of_row = _group_codes(rows=rows, columns=[*strata, label])
+    key_of_row = _group_codes(rows=rows, columns=keys)
+    first_rows = np.unique(block_of_row, return_index=True)[1]
+    stratum_of_block = _group_codes(rows=rows, columns=strata)[first_rows]
+    positions = [np.flatnonzero(stratum_of_block == s) for s in np.unique(stratum_of_block)]
+    if np.isnan(rho) or all(len(members) == 1 for members in positions):
+        return ClusteredCorrelation(n=len(rows), rho=rho, p_value=float('nan'))
+    table = np.full((len(first_rows), key_of_row.max() + 1), np.nan)
+    table[block_of_row, key_of_row] = y_values
+
+    def exceeds() -> bool:
+        target = np.arange(len(first_rows))
+        for members in positions:
+            target[members] = rng.permutation(members)
+        permuted = table[target[block_of_row], key_of_row]
+        present = ~np.isnan(permuted)
+        resampled = _spearman(x_values[present], permuted[present])
+        return bool(np.isnan(resampled) or abs(resampled) >= abs(rho) - _TIE_TOLERANCE)
+
+    exceed = sum(exceeds() for _ in range(resamples))
+    return ClusteredCorrelation(n=len(rows), rho=rho, p_value=(1 + exceed) / (resamples + 1))
+
+
+@dataclass(frozen=True, kw_only=True)
+class KendallTest:
+    """Kendall tau and partial tau with their one-sided permutation p-values.
+
+    Attributes:
+        n: Number of complete rows.
+        tau: Kendall tau-b of ``x`` and ``y``, NaN when undefined.
+        partial_tau: Partial tau of ``x`` and ``y`` given ``z``, NaN when undefined.
+        p_tau: One-sided mid-p of ``tau`` for a positive association.
+        p_partial: One-sided mid-p of ``partial_tau``.
+    """
+
+    n: int
+    tau: float
+    partial_tau: float
+    p_tau: float
+    p_partial: float
+
+
+def _complete_rows(*, x: pd.Series, y: pd.Series, z: pd.Series) -> np.ndarray:
+    return pd.concat([x, y, z], axis=1, join='inner').dropna().to_numpy(dtype=float).T
+
+
+def _sign_matrix(values: np.ndarray) -> np.ndarray:
+    return np.sign(values[:, None] - values[None, :]).astype(np.int8)
+
+
+def _pair_codes(orderings: np.ndarray) -> np.ndarray:
+    """Flat index into an ``n x n`` sign matrix of every pair ``i < j`` of each ordering."""
+    n = orderings.shape[1]
+    first, second = np.triu_indices(n, k=1)
+    return orderings[:, first] * n + orderings[:, second]
+
+
+@cache
+def _every_pair_codes(n: int) -> np.ndarray:
+    # why: cached because the same small sizes recur across datasets
+    orderings = np.array(list(itertools.permutations(range(n))), dtype=np.int16)
+    return _pair_codes(orderings)
+
+
+def _random_pair_codes(*, n: int, rng: np.random.Generator, resamples: int) -> Iterator[np.ndarray]:
+    identity = np.arange(n)
+    # why: the observed ordering belongs to the null, so a p-value is never 0
+    yield _pair_codes(identity[None, :])
+    block = max(1, _BLOCK_CELLS // (n * (n - 1) // 2))
+    for start in range(0, resamples, block):
+        rows = min(block, resamples - start)
+        yield _pair_codes(rng.permuted(np.tile(identity, (rows, 1)), axis=1))
+
+
+def _kendall_statistics(*, permuted_x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Tau and partial tau, one column per ordering, from pair signs.
+
+    Args:
+        permuted_x: Pair signs of ``x``, one row per ordering.
+        y: Pair signs of ``y``.
+        z: Pair signs of ``z``.
+
+    Returns:
+        Shape ``(2, orderings)``: tau-b of ``x`` and ``y``, then the partial tau given ``z``.
+    """
+    # reordering x keeps its number of untied pairs
+    untied_x = np.count_nonzero(permuted_x[0])
+    untied_y, untied_z = np.count_nonzero(y), np.count_nonzero(z)
+    # why: int64 signs widen the int8 product, so the sum cannot overflow
+    y_wide, z_wide = y.astype(np.int64), z.astype(np.int64)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        t_xy = (permuted_x @ y_wide) / np.sqrt(untied_x * untied_y)
+        t_xz = (permuted_x @ z_wide) / np.sqrt(untied_x * untied_z)
+        t_yz = (y_wide @ z_wide) / np.sqrt(untied_y * untied_z)
+        denominator = np.sqrt((1 - t_xz**2) * (1 - t_yz**2))
+        partial = np.where(denominator > 0, (t_xy - t_xz * t_yz) / denominator, np.nan)
+    return np.stack([t_xy, partial])
+
+
+def _observed_signs(values: np.ndarray) -> np.ndarray:
+    return _sign_matrix(values)[np.triu_indices(len(values), k=1)]
+
+
+def partial_kendall(*, x: pd.Series, y: pd.Series, z: pd.Series) -> float:
+    """Return the partial Kendall tau of ``x`` and ``y`` given ``z``.
+
+    Args:
+        x: First score, indexed by unit.
+        y: Second score.
+        z: The score whose influence is taken out.
+
+    Returns:
+        ``(t_xy - t_xz t_yz) / sqrt((1 - t_xz^2)(1 - t_yz^2))`` over the shared, complete
+        rows; NaN when ``z`` ranks ``x`` or ``y`` perfectly or a tau is undefined.
+    """
+    signs_x, signs_y, signs_z = (_observed_signs(v) for v in _complete_rows(x=x, y=y, z=z))
+    return float(_kendall_statistics(permuted_x=signs_x[None, :], y=signs_y, z=signs_z)[1, 0])
+
+
+def kendall_permutation_test(
+    *,
+    x: pd.Series,
+    y: pd.Series,
+    z: pd.Series,
+    rng: np.random.Generator,
+    resamples: int = DEFAULT_KENDALL_RESAMPLES,
+) -> KendallTest:
+    """Permutation test of the Kendall tau of ``x`` and ``y``, plain and given ``z``.
+
+    ``x`` is permuted with ``y`` and ``z`` fixed. Up to 9 rows every ordering is counted, so
+    the test is exact; above that ``resamples`` random orderings and the observed one form
+    the null. The p-value is the one-sided mid-p ``P(T > t) + P(T = t) / 2``, which is never
+    0 or 1, so it can be combined with :func:`~tslab.lab.analysis.stouffer`.
+
+    Args:
+        x: First score, indexed by unit.
+        y: Second score.
+        z: The score whose influence is taken out of the partial test.
+        rng: Random generator, used above 9 rows.
+        resamples: Number of random orderings above 9 rows.
+
+    Returns:
+        The statistics and p-values. Values that are undefined (fewer than 3 complete rows
+        or a constant variable) are NaN.
+    """
+    values = _complete_rows(x=x, y=y, z=z)
+    n = values.shape[1]
+    if n < _MIN_KENDALL_ROWS:
+        nan = float('nan')
+        return KendallTest(n=n, tau=nan, partial_tau=nan, p_tau=nan, p_partial=nan)
+    signs_x = _sign_matrix(values[0]).ravel()
+    signs_y, signs_z = _observed_signs(values[1]), _observed_signs(values[2])
+
+    def statistics(codes: np.ndarray) -> np.ndarray:
+        return _kendall_statistics(permuted_x=signs_x[codes], y=signs_y, z=signs_z)
+
+    observed = statistics(_pair_codes(np.arange(n)[None, :]))
+    blocks = (
+        iter([_every_pair_codes(n)])
+        if n <= _MAX_EXACT_ROWS
+        else _random_pair_codes(n=n, rng=rng, resamples=resamples)
+    )
+    above, tied, total = (np.zeros(2) for _ in range(3))
+    for codes in blocks:
+        null = statistics(codes)
+        ties = np.isclose(null, observed)
+        above += ((null > observed) & ~ties).sum(axis=1)
+        tied += ties.sum(axis=1)
+        total += (~np.isnan(null)).sum(axis=1)
+    with np.errstate(invalid='ignore'):
+        p_values = np.where(np.isnan(observed[:, 0]), np.nan, (above + tied / 2) / total)
+    return KendallTest(
+        n=n,
+        tau=float(observed[0, 0]),
+        partial_tau=float(observed[1, 0]),
+        p_tau=float(p_values[0]),
+        p_partial=float(p_values[1]),
+    )
