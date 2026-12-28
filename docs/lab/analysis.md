@@ -201,7 +201,7 @@ when `z` is the only link between `x` and `y` (about 0.18 for normal `x = z + 0.
 from tslab.lab.analysis import partial_kendall
 
 means = scores.groupby('recipe')[['metric/accuracy', 'metric/f1', 'metric/clean']].mean()
-beyond_clean = partial_kendall(
+partial_tau = partial_kendall(
     x=means['metric/accuracy'], y=means['metric/f1'], z=means['metric/clean']
 )
 ```
