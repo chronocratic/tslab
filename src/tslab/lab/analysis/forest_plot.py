@@ -62,7 +62,8 @@ def median_intervals(  # noqa: PLR0913 # why: keyword-only public API; each opti
         scores that are not NaN.
 
     Raises:
-        ValueError: If two rows share the unit, method and series.
+        ValueError: If two rows share the unit, method and series, or a method or series is
+            missing.
     """
     keys = [unit, method] if series is None else [unit, method, series]
     require_unique(frame=frame, keys=keys, hint='average the seeds first')
@@ -73,6 +74,9 @@ def median_intervals(  # noqa: PLR0913 # why: keyword-only public API; each opti
             'value': frame[value],
         }
     )
+    if scores[['method', 'series']].isna().any(axis=None):
+        message = f'missing value in {keys[1:]}; name every method and series, or drop those rows'
+        raise ValueError(message)
     rows = []
     for (name, group), values in scores.groupby(['method', 'series'], sort=False)['value']:
         marker_seed = zlib.crc32(f'{name}|{group}'.encode())
@@ -115,6 +119,8 @@ def forest_plot(  # noqa: PLR0913 # why: keyword-only public API; each option is
     if intervals.empty:
         message = 'there are no intervals to draw'
         raise ValueError(message)
+    # an empty series name comes back from a CSV file as NaN
+    intervals = intervals.assign(series=intervals['series'].astype(object).fillna(''))
     require_unique(
         frame=intervals, keys=['method', 'series'], hint='pass the intervals of one metric'
     )

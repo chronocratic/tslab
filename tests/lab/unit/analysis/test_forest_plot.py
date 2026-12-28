@@ -83,6 +83,19 @@ def test_median_intervals_reject_unaveraged_seeds() -> None:
         intervals_of(pd.concat([frame, frame.iloc[[0]]]))
 
 
+def test_median_intervals_reject_a_missing_series() -> None:
+    frame = scores()
+    frame['attack'] = frame['attack'].where(frame['attack'] != 'x')
+    with pytest.raises(ValueError, match='missing value'):
+        intervals_of(frame)
+
+
+def test_forest_plot_draws_a_table_read_back_from_csv() -> None:
+    restored = pd.read_csv(io.StringIO(ONE_SERIES.to_csv(index=False)))
+    axis = axes_of(forest_plot(intervals=restored, value_label='Error'))
+    np.testing.assert_allclose(markers(axis)[0], [1.0, 3.0])
+
+
 def test_forest_plot_draws_estimates_and_bounds() -> None:
     axis = axes_of(forest_plot(intervals=ONE_SERIES, value_label='Error'))
     np.testing.assert_allclose(markers(axis)[0], [1.0, 3.0])

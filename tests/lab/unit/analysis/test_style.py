@@ -58,6 +58,21 @@ def test_plain_log_ticks_labels_two_ticks_in_a_narrow_view() -> None:
     assert all(shown_labels(axes=axes))
 
 
+@pytest.mark.parametrize(
+    ('low', 'high', 'labels'),
+    [
+        (9e4, 1.1e7, ['100000', '200000', '500000', '1000000', '2000000', '5000000', '10000000']),
+        (0.9e-5, 1.1e-4, ['0.00001', '0.00002', '0.00003', '0.00005', '0.0001']),
+    ],
+)
+def test_plain_log_ticks_never_writes_an_exponent(
+    low: float, high: float, labels: list[str]
+) -> None:
+    axes = log_axes(low=low, high=high)
+    plain_log_ticks(axis=axes.xaxis)
+    assert shown_labels(axes=axes) == labels
+
+
 def test_plain_log_ticks_rejects_a_linear_axis() -> None:
     with pytest.raises(ValueError, match='log'):
         plain_log_ticks(axis=Figure().add_subplot().xaxis)

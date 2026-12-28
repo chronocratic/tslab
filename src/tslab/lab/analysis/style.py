@@ -122,6 +122,10 @@ def is_dark_cell(*, image: AxesImage, value: float) -> bool:
     return bool(_RED_WEIGHT * red + _GREEN_WEIGHT * green + _BLUE_WEIGHT * blue < DARK_LUMINANCE)
 
 
+def _plain_decimal(value: float, _position: int | None = None) -> str:
+    return np.format_float_positional(value, precision=6, fractional=False, trim='-')
+
+
 def plain_log_ticks(*, axis: Axis) -> None:
     """Label a log axis with plain decimals (1, 1.5, 2) instead of powers of ten.
 
@@ -146,7 +150,7 @@ def plain_log_ticks(*, axis: Axis) -> None:
         # a narrow view holds too few of the usual values
         shown = [tick for tick in MaxNLocator().tick_values(low, high) if low <= tick <= high]
     axis.set_major_locator(FixedLocator(shown))
-    axis.set_major_formatter(FuncFormatter(lambda value, _position: f'{value:g}'))
+    axis.set_major_formatter(FuncFormatter(_plain_decimal))
     axis.set_minor_formatter(NullFormatter())
 
 
