@@ -112,6 +112,9 @@ consistency_heatmap = pairwise_heatmap(pairs=consistency, direction=metric.direc
 ```
 
 `forest_plot` shows one row per method: the median over datasets and its bootstrap interval.
+With 5 datasets or fewer, the 95% interval is in practice the range from the lowest to the
+highest score, so call it the range in a caption.
+
 `median_intervals` wants one row per dataset and method, so average the seeds first. A
 `series=` column gives each method several markers:
 

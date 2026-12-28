@@ -46,6 +46,9 @@ def median_intervals(  # noqa: PLR0913 # why: keyword-only public API; each opti
     Every interval has its own random generator, made from ``seed`` and the names of the
     method and series, so adding a method leaves the other intervals unchanged.
 
+    With 5 units or fewer, the 95% interval is in practice the range from the lowest to the
+    highest score; call it the range in a caption.
+
     Args:
         frame: One row per unit, method and series.
         unit: Column of the units that are resampled, such as the dataset.
