@@ -310,6 +310,10 @@ def kendall_permutation_test(
     ``P(T > t) + P(T = t) / 2``, which is never 0 or 1, so it can be combined with
     :func:`~tslab.lab.analysis.stouffer`.
 
+    With ``z`` the null is that ``x`` is unrelated to both ``y`` and ``z``. It is not a test of
+    independence given ``z``: when ``z`` drives ``x`` and ``y`` with some noise, their partial
+    tau is above 0 and the p-value is often small although nothing else links them.
+
     Args:
         x: First score, indexed by unit.
         y: Second score.

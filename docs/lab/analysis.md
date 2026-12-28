@@ -171,10 +171,10 @@ correlation = clustered_spearman(
 ```
 
 `kendall_permutation_test` asks whether two scores rank the methods of one dataset alike.
-Without `z` it tests the plain Kendall tau; with `z` it tests the partial tau, the agreement
-left after the influence of `z` is taken out. `p_value` is one-sided, for a positive
-association. Combine the tests of the datasets with `stouffer`; `groups` names datasets that
-are not independent, such as two sampling rates of one source, so they count once:
+Without `z` it tests the plain Kendall tau; with `z` it tests the partial tau, which corrects
+the agreement for `z`. `p_value` is one-sided, for a positive association. Combine the tests of
+the datasets with `stouffer`; `groups` names datasets that are not independent, such as two
+sampling rates of one source, so they count once:
 
 ```python
 import pandas as pd
@@ -198,6 +198,13 @@ combined_partial = stouffer(p_values=pd.Series(partial), groups=groups)
 ```
 
 `partial_kendall` gives the partial tau alone, without a test.
+
+```{warning}
+A small p-value of the partial test does not show that the scores agree beyond `z`. The
+permutations assume that `x` is unrelated to both `y` and `z`. When `z` drives both scores with
+some noise, the partial tau is above 0 and the p-value is often small although nothing else
+links them.
+```
 
 ## Save into the output tree
 
