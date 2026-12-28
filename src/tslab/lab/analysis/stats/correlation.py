@@ -4,6 +4,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from functools import cache
 import itertools
+import math
 
 import numpy as np
 import pandas as pd
@@ -197,11 +198,11 @@ def clustered_spearman(  # noqa: PLR0913 # why: keyword-only public API; each op
 
 @dataclass(frozen=True, kw_only=True)
 class KendallTest:
-    """A Kendall tau, plain or partial, with its one-sided permutation p-value.
+    """A Kendall tau with its one-sided permutation p-value.
 
     Attributes:
         n: Number of complete rows.
-        tau: Kendall tau-b, or the partial tau when the test had a ``z``; NaN when undefined.
+        tau: Kendall tau-b, NaN when undefined.
         p_value: One-sided mid-p of ``tau`` for a positive association, NaN when undefined.
     """
 
@@ -255,31 +256,12 @@ def _tau_b(*, signs: np.ndarray, other: np.ndarray) -> np.ndarray:
         return (signs @ other.astype(np.int64)) / np.sqrt(untied)
 
 
-def _kendall_statistic(
-    *, permuted_x: np.ndarray, y: np.ndarray, z: np.ndarray | None
-) -> np.ndarray:
-    """Tau of every ordering of ``x`` with ``y``, partial when ``z`` is given.
-
-    Args:
-        permuted_x: Pair signs of ``x``, one row per ordering.
-        y: Pair signs of ``y``.
-        z: Pair signs of ``z``, or ``None`` for the plain tau.
-
-    Returns:
-        One statistic per ordering.
-    """
-    t_xy = _tau_b(signs=permuted_x, other=y)
-    if z is None:
-        return t_xy
-    t_xz = _tau_b(signs=permuted_x, other=z)
-    t_yz = _tau_b(signs=y, other=z)
-    with np.errstate(divide='ignore', invalid='ignore'):
-        denominator = np.sqrt((1 - t_xz**2) * (1 - t_yz**2))
-        return np.where(denominator > 0, (t_xy - t_xz * t_yz) / denominator, np.nan)
-
-
 def partial_kendall(*, x: pd.Series, y: pd.Series, z: pd.Series) -> float:
     """Return the partial Kendall tau of ``x`` and ``y`` given ``z``.
+
+    It is a descriptive value. It is generally not 0 when ``z`` is the only link between
+    ``x`` and ``y`` (about 0.18 for normal ``x = z + 0.5 noise`` and ``y = z + 0.5 noise``),
+    so a positive value alone does not show agreement beyond ``z``.
 
     Args:
         x: First score, indexed by unit.
@@ -291,50 +273,48 @@ def partial_kendall(*, x: pd.Series, y: pd.Series, z: pd.Series) -> float:
         rows; NaN when ``z`` ranks ``x`` or ``y`` perfectly or a tau is undefined.
     """
     signs_x, signs_y, signs_z = (_observed_signs(values) for values in _complete_rows([x, y, z]))
-    return float(_kendall_statistic(permuted_x=signs_x[None, :], y=signs_y, z=signs_z)[0])
+    t_xy = float(_tau_b(signs=signs_x, other=signs_y))
+    t_xz = float(_tau_b(signs=signs_x, other=signs_z))
+    t_yz = float(_tau_b(signs=signs_y, other=signs_z))
+    denominator = math.sqrt((1 - t_xz**2) * (1 - t_yz**2))
+    # why: a NaN tau gives a NaN denominator, which is not above 0 either
+    return (t_xy - t_xz * t_yz) / denominator if denominator > 0 else float('nan')
 
 
 def kendall_permutation_test(
     *,
     x: pd.Series,
     y: pd.Series,
-    z: pd.Series | None = None,
     rng: np.random.Generator,
     resamples: int = DEFAULT_KENDALL_RESAMPLES,
 ) -> KendallTest:
-    """Permutation test of the Kendall tau of ``x`` and ``y``, or of their partial tau.
+    """Permutation test of the Kendall tau of ``x`` and ``y``.
 
-    ``x`` is permuted with the other variables fixed. Up to 9 rows every ordering is counted,
+    ``x`` is permuted with ``y`` fixed. Up to 9 rows every ordering is counted,
     so the test is exact; above that ``resamples`` random orderings and the observed one form
     the null. The p-value is one-sided, for a positive association: the mid-p
     ``P(T > t) + P(T = t) / 2``, which is never 0 or 1, so it can be combined with
     :func:`~tslab.lab.analysis.stouffer`.
 
-    With ``z`` the null is that ``x`` is unrelated to both ``y`` and ``z``. It is not a test of
-    independence given ``z``: when ``z`` drives ``x`` and ``y`` with some noise, their partial
-    tau is above 0 and the p-value is often small although nothing else links them.
-
     Args:
         x: First score, indexed by unit.
         y: Second score.
-        z: A score whose influence is taken out, which makes the test one of the partial tau.
         rng: Random generator, used above 9 rows.
         resamples: Number of random orderings above 9 rows.
 
     Returns:
-        The test over the rows that are complete in the given variables. Values that are
+        The test over the rows that are complete in ``x`` and ``y``. Values that are
         undefined (fewer than 3 such rows or a constant variable) are NaN.
     """
-    values = _complete_rows([series for series in (x, y, z) if series is not None])
+    values = _complete_rows([x, y])
     n = values.shape[1]
     if n < _MIN_KENDALL_ROWS:
         return KendallTest(n=n, tau=float('nan'), p_value=float('nan'))
     signs_x = _sign_matrix(values[0]).ravel()
     signs_y = _observed_signs(values[1])
-    signs_z = None if z is None else _observed_signs(values[2])
 
     def statistics(codes: np.ndarray) -> np.ndarray:
-        return _kendall_statistic(permuted_x=signs_x[codes], y=signs_y, z=signs_z)
+        return _tau_b(signs=signs_x[codes], other=signs_y)
 
     observed = float(statistics(_pair_codes(np.arange(n)[None, :]))[0])
     if np.isnan(observed):

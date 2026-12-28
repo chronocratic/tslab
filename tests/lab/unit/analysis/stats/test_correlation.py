@@ -116,22 +116,41 @@ def normal_series(*, size: int, seed: int) -> list[pd.Series]:
     return [pd.Series(rng.normal(size=size)) for _ in range(3)]
 
 
-@pytest.mark.parametrize('size', [8, 30])
-def test_kendall_statistics_match_scipy_with_ties(size: int) -> None:
+def formula_partial_tau(x: pd.Series, y: pd.Series, z: pd.Series) -> float:
+    t_xy, t_xz, t_yz = (scipy.stats.kendalltau(a, b).statistic for a, b in ((x, y), (x, z), (y, z)))
+    return float((t_xy - t_xz * t_yz) / math.sqrt((1 - t_xz**2) * (1 - t_yz**2)))
+
+
+def tied_series(*, size: int) -> list[pd.Series]:
     rng = np.random.default_rng(size)
-    x, y, z = (pd.Series(rng.integers(0, 4, size=size).astype(float)) for _ in range(3))
-    plain = kendall_permutation_test(x=x, y=y, rng=np.random.default_rng(0), resamples=99)
-    partial = kendall_permutation_test(x=x, y=y, z=z, rng=np.random.default_rng(0), resamples=99)
-    assert (plain.n, partial.n) == (size, size)
-    assert plain.tau == pytest.approx(scipy.stats.kendalltau(x, y).statistic)
-    assert partial.tau == partial_kendall(x=x, y=y, z=z)
+    return [pd.Series(rng.integers(0, 4, size=size).astype(float)) for _ in range(3)]
+
+
+@pytest.mark.parametrize('size', [8, 30])
+def test_kendall_tau_matches_scipy_with_ties(size: int) -> None:
+    x, y, _ = tied_series(size=size)
+    result = kendall_permutation_test(x=x, y=y, rng=np.random.default_rng(0), resamples=99)
+    assert result.n == size
+    assert result.tau == pytest.approx(scipy.stats.kendalltau(x, y).statistic)
+
+
+@pytest.mark.parametrize('size', [8, 30])
+def test_partial_kendall_follows_the_formula_with_ties(size: int) -> None:
+    x, y, z = tied_series(size=size)
+    assert partial_kendall(x=x, y=y, z=z) == pytest.approx(formula_partial_tau(x, y, z))
 
 
 def test_partial_kendall_follows_the_formula() -> None:
     x, y, z = normal_series(size=12, seed=3)
-    t_xy, t_xz, t_yz = (scipy.stats.kendalltau(a, b).statistic for a, b in ((x, y), (x, z), (y, z)))
-    expected = (t_xy - t_xz * t_yz) / math.sqrt((1 - t_xz**2) * (1 - t_yz**2))
-    assert partial_kendall(x=x, y=y, z=z) == pytest.approx(expected)
+    assert partial_kendall(x=x, y=y, z=z) == pytest.approx(formula_partial_tau(x, y, z))
+
+
+def test_partial_kendall_drops_incomplete_rows_and_pairs_on_the_index() -> None:
+    x, y, z = normal_series(size=8, seed=4)
+    z.iloc[0] = np.nan
+    expected = formula_partial_tau(x[1:], y[1:], z[1:])
+    shuffled = z.sample(frac=1, random_state=0)
+    assert partial_kendall(x=x, y=y.iloc[::-1], z=shuffled) == pytest.approx(expected)
 
 
 def test_partial_kendall_is_nan_when_z_ranks_x_perfectly() -> None:
@@ -140,7 +159,22 @@ def test_partial_kendall_is_nan_when_z_ranks_x_perfectly() -> None:
     assert math.isnan(partial_kendall(x=x, y=y, z=2 * x))
 
 
-def test_kendall_without_z_uses_x_and_y_alone() -> None:
+@pytest.mark.parametrize(
+    ('x', 'z'),
+    [
+        ([1.0, np.nan, np.nan, np.nan], [1.0, 3.0, 2.0, 4.0]),
+        ([1.0] * 4, [1.0, 3.0, 2.0, 4.0]),
+        ([1.0, 3.0, 2.0, 4.0], [1.0] * 4),
+    ],
+)
+def test_partial_kendall_is_nan_without_rows_or_spread(x: list[float], z: list[float]) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        value = partial_kendall(x=pd.Series(x), y=pd.Series([2.0, 1.0, 4.0, 3.0]), z=pd.Series(z))
+    assert math.isnan(value)
+
+
+def test_kendall_drops_incomplete_rows() -> None:
     x = pd.Series([1.0, 3.0, 2.0, 5.0, 4.0, np.nan])
     y = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
     result = kendall_permutation_test(x=x, y=y, rng=np.random.default_rng(0))
@@ -148,21 +182,10 @@ def test_kendall_without_z_uses_x_and_y_alone() -> None:
     assert result.tau == pytest.approx(scipy.stats.kendalltau(x[:5], y[:5]).statistic)
 
 
-def test_kendall_missing_z_value_reduces_n_only_with_z() -> None:
-    x, y, z = normal_series(size=8, seed=4)
-    z.iloc[0] = np.nan
-    assert kendall_permutation_test(x=x, y=y, rng=np.random.default_rng(0)).n == 8
-    assert kendall_permutation_test(x=x, y=y, z=z, rng=np.random.default_rng(0)).n == 7
-
-
-@pytest.mark.parametrize('use_z', [False, True])
-def test_kendall_perfect_ranking_of_nine_is_half_the_identity_weight(*, use_z: bool) -> None:
+def test_kendall_perfect_ranking_of_nine_is_half_the_identity_weight() -> None:
     ranks = pd.Series(np.arange(9.0))
-    z = normal_series(size=9, seed=1)[0] if use_z else None
-    result = kendall_permutation_test(x=ranks, y=ranks, z=z, rng=np.random.default_rng(0))
-    # the orderings that rank x like z, or in reverse, have no partial tau and are left out
-    counted = math.factorial(9) - (2 if use_z else 0)
-    assert result.p_value == pytest.approx(0.5 / counted, rel=1e-9)
+    result = kendall_permutation_test(x=ranks, y=ranks, rng=np.random.default_rng(0))
+    assert result.p_value == pytest.approx(0.5 / math.factorial(9), rel=1e-9)
 
 
 def test_kendall_exact_p_equals_a_loop_over_the_orderings() -> None:
@@ -180,12 +203,10 @@ def test_kendall_exact_p_equals_a_loop_over_the_orderings() -> None:
     assert result.p_value == pytest.approx(expected)
 
 
-@pytest.mark.parametrize('use_z', [False, True])
-def test_kendall_random_orderings_never_give_zero(*, use_z: bool) -> None:
+def test_kendall_random_orderings_never_give_zero() -> None:
     ranks = pd.Series(np.arange(30.0))
-    z = normal_series(size=30, seed=1)[0] if use_z else None
     result = kendall_permutation_test(
-        x=ranks, y=ranks, z=z, rng=np.random.default_rng(0), resamples=4999
+        x=ranks, y=ranks, rng=np.random.default_rng(0), resamples=4999
     )
     assert 0 < result.p_value < 0.001
 
@@ -196,53 +217,19 @@ def test_kendall_independent_values_are_not_significant() -> None:
     assert 0.05 < result.p_value < 0.95
 
 
-def test_kendall_agreement_through_z_vanishes_after_partialling() -> None:
-    z, first, second = normal_series(size=30, seed=1)
-    x, y = z + 0.3 * first, z + second
-    plain = kendall_permutation_test(x=x, y=y, rng=np.random.default_rng(0), resamples=999)
-    partial = kendall_permutation_test(x=x, y=y, z=z, rng=np.random.default_rng(0), resamples=999)
-    assert plain.p_value < 0.01
-    assert partial.p_value > 0.5
-
-
-@pytest.mark.parametrize('use_z', [False, True])
-def test_kendall_pairs_series_on_their_index(*, use_z: bool) -> None:
-    x, y, z = normal_series(size=8, seed=6)
-    shuffled = z.sample(frac=1, random_state=0)
-    first = kendall_permutation_test(x=x, y=y, z=z if use_z else None, rng=np.random.default_rng(0))
-    second = kendall_permutation_test(
-        x=x, y=y.iloc[::-1], z=shuffled if use_z else None, rng=np.random.default_rng(0)
-    )
+def test_kendall_pairs_series_on_their_index() -> None:
+    x, y, _ = normal_series(size=8, seed=6)
+    first = kendall_permutation_test(x=x, y=y, rng=np.random.default_rng(0))
+    second = kendall_permutation_test(x=x, y=y.iloc[::-1], rng=np.random.default_rng(0))
     assert first == second
 
 
-@pytest.mark.parametrize(
-    ('x', 'z'),
-    [
-        ([1.0, 2.0, np.nan, 4.0], [1.0, 3.0, 2.0, np.nan]),
-        ([1.0] * 4, [1.0, 3.0, 2.0, 4.0]),
-        ([1.0] * 4, None),
-        ([1.0, 2.0, np.nan, np.nan], None),
-    ],
-)
-def test_kendall_is_nan_without_rows_or_spread(x: list[float], z: list[float] | None) -> None:
+@pytest.mark.parametrize('x', [[1.0] * 4, [1.0, 2.0, np.nan, np.nan]])
+def test_kendall_is_nan_without_rows_or_spread(x: list[float]) -> None:
     with warnings.catch_warnings():
         warnings.simplefilter('error')
         result = kendall_permutation_test(
-            x=pd.Series(x),
-            y=pd.Series([2.0, 1.0, 4.0, 3.0]),
-            z=None if z is None else pd.Series(z),
-            rng=np.random.default_rng(0),
+            x=pd.Series(x), y=pd.Series([2.0, 1.0, 4.0, 3.0]), rng=np.random.default_rng(0)
         )
     assert math.isnan(result.tau)
     assert math.isnan(result.p_value)
-
-
-def test_kendall_constant_z_makes_only_the_partial_test_undefined() -> None:
-    x, y, _ = normal_series(size=6, seed=0)
-    plain = kendall_permutation_test(x=x, y=y, rng=np.random.default_rng(0))
-    partial = kendall_permutation_test(
-        x=x, y=y, z=pd.Series([1.0] * 6), rng=np.random.default_rng(0)
-    )
-    assert not math.isnan(plain.p_value)
-    assert math.isnan(partial.p_value)

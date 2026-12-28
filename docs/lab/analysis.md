@@ -171,10 +171,9 @@ correlation = clustered_spearman(
 ```
 
 `kendall_permutation_test` asks whether two scores rank the methods of one dataset alike.
-Without `z` it tests the plain Kendall tau; with `z` it tests the partial tau, which corrects
-the agreement for `z`. `p_value` is one-sided, for a positive association. Combine the tests of
-the datasets with `stouffer`; `groups` names datasets that are not independent, such as two
-sampling rates of one source, so they count once:
+It tests the Kendall tau, and `p_value` is one-sided, for a positive association. Combine the
+tests of the datasets with `stouffer`; `groups` names datasets that are not independent, such as
+two sampling rates of one source, so they count once:
 
 ```python
 import pandas as pd
@@ -182,28 +181,29 @@ import pandas as pd
 from tslab.lab.analysis import kendall_permutation_test, stouffer
 
 rng = np.random.default_rng(0)
-plain, partial = {}, {}
+p_values = {}
 for dataset, rows in scores.groupby('dataset'):
-    means = rows.groupby('recipe')[['metric/accuracy', 'metric/f1', 'metric/clean']].mean()
-    plain[dataset] = kendall_permutation_test(
+    means = rows.groupby('recipe')[['metric/accuracy', 'metric/f1']].mean()
+    p_values[dataset] = kendall_permutation_test(
         x=means['metric/accuracy'], y=means['metric/f1'], rng=rng
     ).p_value
-    partial[dataset] = kendall_permutation_test(
-        x=means['metric/accuracy'], y=means['metric/f1'], z=means['metric/clean'], rng=rng
-    ).p_value
 
-groups = pd.Series({dataset: dataset.split('-')[0] for dataset in plain})
-combined = stouffer(p_values=pd.Series(plain), groups=groups)
-combined_partial = stouffer(p_values=pd.Series(partial), groups=groups)
+groups = pd.Series({dataset: dataset.split('-')[0] for dataset in p_values})
+combined = stouffer(p_values=pd.Series(p_values), groups=groups)
 ```
 
-`partial_kendall` gives the partial tau alone, without a test.
+`partial_kendall(x=..., y=..., z=...)` returns the partial tau, the agreement of `x` and `y`
+corrected for a third score `z`. It is a descriptive value without a test: it is generally not 0
+when `z` is the only link between `x` and `y` (about 0.18 for normal `x = z + 0.5 noise` and
+`y = z + 0.5 noise`), so a positive value alone does not show agreement beyond `z`:
 
-```{warning}
-A small p-value of the partial test does not show that the scores agree beyond `z`. The
-permutations assume that `x` is unrelated to both `y` and `z`. When `z` drives both scores with
-some noise, the partial tau is above 0 and the p-value is often small although nothing else
-links them.
+```python
+from tslab.lab.analysis import partial_kendall
+
+means = scores.groupby('recipe')[['metric/accuracy', 'metric/f1', 'metric/clean']].mean()
+beyond_clean = partial_kendall(
+    x=means['metric/accuracy'], y=means['metric/f1'], z=means['metric/clean']
+)
 ```
 
 ## Save into the output tree
