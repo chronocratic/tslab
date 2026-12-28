@@ -83,8 +83,8 @@ The `chain` study trains one checkpoint, then reuses it for separate `svm` and
 before the example reports accuracy.
 
 Once runs are done, `notebooks/analysis.ipynb` reads the results, lists the runs that
-are missing and compares methods with a critical-difference diagram, paired tests and a
-numbers file for the paper. Open it with `uv sync --group notebooks` and pick the project
+are missing and compares methods with a critical-difference diagram, paired tests, a pairwise
+heatmap, a forest plot and a numbers file for the paper. Open it with `uv sync --group notebooks` and pick the project
 kernel. Its comparison runs on marked synthetic data until you apply the swap line in the
 notebook; files land in `notebooks/analysis/` (`stats/`, `tables/`, `coverage/`,
 `plots/<category>/<format>/`, `results_numbers.tex`), and synthetic ones in its

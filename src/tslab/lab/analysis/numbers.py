@@ -60,6 +60,8 @@ _TEXT_ESCAPES = str.maketrans(
     }
 )
 _ZERO_P_VALUE = r'<10^{-300}'
+# p-values below this are written in scientific notation, the rest as decimals.
+_SMALLEST_DECIMAL_P = 0.001
 
 
 class NumberKind(StrEnum):
@@ -71,6 +73,7 @@ class NumberKind(StrEnum):
     P = 'p'
     COUNT = 'count'
     TEXT = 'text'
+    PERCENT = 'percent'
 
 
 type NumberRecord = tuple[str, float | str, NumberKind]
@@ -123,12 +126,19 @@ def _p_value(value: float | str) -> str:
     number = float(value)
     if number == 0:
         return _ensure_math(text=_ZERO_P_VALUE)
+    if number >= _SMALLEST_DECIMAL_P:
+        return _ensure_math(text=f'{number:.3f}')
     mantissa, exponent = f'{number:.1e}'.split('e')
     return _ensure_math(text=rf'{mantissa}\times10^{{{int(exponent)}}}')
 
 
 def _count(value: float | str) -> str:
     return _ensure_math(text=str(round(float(value))))
+
+
+def _percent(value: float | str) -> str:
+    # why: no sign, so the text writes its own after the macro
+    return _ensure_math(text=f'{float(value):.0%}'.removesuffix('%'))
 
 
 def _text(value: float | str) -> str:
@@ -142,6 +152,7 @@ _FORMATTERS: Mapping[NumberKind, Callable[[float | str], str]] = {
     NumberKind.P: _p_value,
     NumberKind.COUNT: _count,
     NumberKind.TEXT: _text,
+    NumberKind.PERCENT: _percent,
 }
 _ACCEPTED: Mapping[NumberKind, type | tuple[type, ...]] = {
     NumberKind.SCORE: (int, float),
@@ -150,6 +161,7 @@ _ACCEPTED: Mapping[NumberKind, type | tuple[type, ...]] = {
     NumberKind.P: (int, float),
     NumberKind.COUNT: (int, float),
     NumberKind.TEXT: str,
+    NumberKind.PERCENT: (int, float),
 }
 
 

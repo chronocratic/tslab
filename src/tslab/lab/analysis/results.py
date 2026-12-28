@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from tslab.lab.analysis.stats import Direction
+from tslab.lab.analysis.stats.direction import Direction
 from tslab.lab.core.paths import require_path
 from tslab.lab.enums import InstanceState
 from tslab.lab.study.definition.columns import (
@@ -24,7 +24,14 @@ from tslab.lab.study.definition.columns import (
 from tslab.lab.study.definition.study import Study
 from tslab.lab.study.reporting.result_table import METRIC_PREFIX
 
-__all__ = ['AnalysisMetric', 'against_baseline', 'load_results', 'method_matrix', 'missing_runs']
+__all__ = [
+    'AnalysisMetric',
+    'against_baseline',
+    'load_results',
+    'method_matrix',
+    'missing_runs',
+    'require_unique',
+]
 
 BASELINE_COLUMN = 'baseline_value'
 DELTA_COLUMN = 'delta'
@@ -36,13 +43,35 @@ class AnalysisMetric:
 
     Attributes:
         name: The metric name as the study writes it (the part after ``metric/``).
-        label: Text for tables and figures.
+        label: Lowercase running text for tables and figures, such as ``mean squared error``.
         direction: Whether a larger value is better.
+        symbol: Short name added to the labels, such as ``MSE``; may hold mathtext.
     """
 
     name: str
     label: str
     direction: Direction
+    symbol: str | None = None
+
+    @property
+    def _delta_suffix(self) -> str:
+        return '' if self.symbol is None else rf' ($\Delta${self.symbol})'
+
+    @property
+    def axis_label(self) -> str:
+        """The label of an axis that shows the metric."""
+        suffix = '' if self.symbol is None else f' ({self.symbol})'
+        return f'{self.label[:1].upper()}{self.label[1:]}{suffix}'
+
+    @property
+    def difference_label(self) -> str:
+        """The label of an axis that shows one method minus another."""
+        return f'Difference in {self.label}{self._delta_suffix}'
+
+    @property
+    def change_label(self) -> str:
+        """The label of the ``delta`` column of :func:`against_baseline`."""
+        return f'Change in {self.label}{self._delta_suffix}, negative = worse'
 
     @property
     def column(self) -> str:
@@ -93,7 +122,17 @@ def missing_runs(*, results: pd.DataFrame) -> pd.DataFrame:
     return unfinished.drop(columns=[SECONDS_COLUMN, *metrics], errors='ignore')
 
 
-def _require_unique(*, frame: pd.DataFrame, keys: Sequence[str], hint: str) -> None:
+def require_unique(*, frame: pd.DataFrame, keys: Sequence[str], hint: str) -> None:
+    """Check that no two rows share the values of ``keys``.
+
+    Args:
+        frame: The rows to check.
+        keys: Columns that together identify one row.
+        hint: What to do about a repeat; it ends the error message.
+
+    Raises:
+        ValueError: If two rows share the values; the message names the first such values.
+    """
     duplicated = frame[frame.duplicated(subset=list(keys), keep=False)]
     if not duplicated.empty:
         first = duplicated.iloc[0][list(keys)].to_dict()
@@ -129,7 +168,7 @@ def against_baseline(
     reference = frame.loc[is_baseline, [*keys, metric.column]].rename(
         columns={metric.column: BASELINE_COLUMN}
     )
-    _require_unique(
+    require_unique(
         frame=reference, keys=keys, hint=f'the baseline needs unique keys; add to {list(keys)!r}'
     )
     merged = frame[~is_baseline].merge(reference, on=list(keys), how='inner')
@@ -156,7 +195,7 @@ def method_matrix(
     Raises:
         ValueError: If two rows share the unit, method and ``average_over`` values.
     """
-    _require_unique(
+    require_unique(
         frame=frame,
         keys=[unit, method, *average_over],
         hint=f'filter on the {INSTANCE_COLUMN!r} column first, so scores are not mixed',

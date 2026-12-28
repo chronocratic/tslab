@@ -5,5 +5,5 @@ import importlib.util
 _PACKAGES = ('pandas', 'scipy', 'matplotlib')
 
 collect_ignore_glob = (
-    ['test_*.py'] if any(importlib.util.find_spec(name) is None for name in _PACKAGES) else []
+    ['*'] if any(importlib.util.find_spec(name) is None for name in _PACKAGES) else []
 )

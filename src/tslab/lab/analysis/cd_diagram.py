@@ -18,10 +18,10 @@ import pandas as pd
 import scipy.stats
 
 from tslab.lab.analysis.report import Caption
-from tslab.lab.analysis.stats import (
+from tslab.lab.analysis.stats.direction import Direction
+from tslab.lab.analysis.stats.p_values import DEFAULT_ALPHA
+from tslab.lab.analysis.stats.ranks import (
     average_ranks,
-    DEFAULT_ALPHA,
-    Direction,
     friedman,
     FriedmanTest,
     MIN_FRIEDMAN_DATASETS,

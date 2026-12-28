@@ -30,9 +30,16 @@ def test_number_key() -> None:
         (0.456, NumberKind.RHO, r'\ensuremath{0.46}'),
         (1.234e-5, NumberKind.P, r'\ensuremath{1.2\times10^{-5}}'),
         (0.0, NumberKind.P, r'\ensuremath{<10^{-300}}'),
+        (0.03, NumberKind.P, r'\ensuremath{0.030}'),
+        (0.001, NumberKind.P, r'\ensuremath{0.001}'),
+        (0.00099, NumberKind.P, r'\ensuremath{9.9\times10^{-4}}'),
+        (1.0, NumberKind.P, r'\ensuremath{1.000}'),
         (float('nan'), NumberKind.P, '--'),
         (12.0, NumberKind.COUNT, r'\ensuremath{12}'),
         ('TS2Vec', NumberKind.TEXT, 'TS2Vec'),
+        (0.873, NumberKind.PERCENT, r'\ensuremath{87}'),
+        (-0.052, NumberKind.PERCENT, r'\ensuremath{-5}'),
+        (float('nan'), NumberKind.PERCENT, '--'),
     ],
 )
 def test_format_number(value: float | str, kind: NumberKind, text: str) -> None:
@@ -44,6 +51,8 @@ def test_format_number_type_errors() -> None:
         format_number(value='x', kind=NumberKind.SCORE)
     with pytest.raises(TypeError, match='text'):
         format_number(value=1.0, kind=NumberKind.TEXT)
+    with pytest.raises(TypeError, match='percent'):
+        format_number(value='x', kind=NumberKind.PERCENT)
 
 
 def two_numbers() -> pd.DataFrame:
@@ -56,6 +65,11 @@ def test_numbers_frame_columns() -> None:
     assert frame['value'].tolist() == ['TS2Vec', r'\ensuremath{3}']
     assert pd.isna(frame['raw'].iloc[0])
     assert frame['raw'].iloc[1] == 3.0
+
+
+def test_numbers_frame_keeps_the_ratio_of_a_percentage() -> None:
+    frame = numbers_frame(records=[('gain', 0.873, NumberKind.PERCENT)])
+    assert frame['raw'].iloc[0] == 0.873
 
 
 def test_write_numbers_exact_tex(tmp_path: Path) -> None:

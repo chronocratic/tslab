@@ -14,7 +14,7 @@ from tslab.lab.analysis.results import (
     method_matrix,
     missing_runs,
 )
-from tslab.lab.analysis.stats import Direction
+from tslab.lab.analysis.stats.direction import Direction
 from tslab.lab.study import DEFAULT_RUN_SETTINGS, Grid, Study
 from tslab.lab.study.definition.loading import load_study
 
@@ -206,3 +206,24 @@ def test_method_matrix_keeps_a_method_with_only_missing_scores() -> None:
     )
     assert list(matrix.columns) == ['a', 'b']
     assert matrix['b'].isna().all()
+
+
+def test_metric_labels_with_a_symbol() -> None:
+    metric = AnalysisMetric(
+        name='mse', label='mean squared error', symbol='MSE', direction=Direction.LOWER_IS_BETTER
+    )
+    assert metric.axis_label == 'Mean squared error (MSE)'
+    assert metric.difference_label == r'Difference in mean squared error ($\Delta$MSE)'
+    assert metric.change_label == r'Change in mean squared error ($\Delta$MSE), negative = worse'
+
+
+def test_metric_labels_without_a_symbol() -> None:
+    metric = AnalysisMetric(name='acc', label='accuracy', direction=Direction.HIGHER_IS_BETTER)
+    assert metric.axis_label == 'Accuracy'
+    assert metric.difference_label == 'Difference in accuracy'
+    assert metric.change_label == 'Change in accuracy, negative = worse'
+
+
+def test_metric_axis_label_changes_only_the_first_letter() -> None:
+    metric = AnalysisMetric(name='f1', label='F1 on ECG', direction=Direction.HIGHER_IS_BETTER)
+    assert metric.axis_label == 'F1 on ECG'
