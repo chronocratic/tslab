@@ -12,6 +12,7 @@ from tslab.lab.analysis.numbers import (
     write_numbers,
 )
 from tslab.lab.analysis.output import AnalysisOutput, FigureFormat, OutputFolder
+from tslab.lab.analysis.pairwise_heatmap import pairwise_heatmap
 from tslab.lab.analysis.report import Block, Caption, show
 from tslab.lab.analysis.results import (
     against_baseline,
@@ -77,6 +78,7 @@ __all__ = [
     'number_key',
     'numbers_frame',
     'pairwise_consistency',
+    'pairwise_heatmap',
     'pairwise_wilcoxon',
     'paper_style',
     'partial_kendall',

@@ -35,6 +35,7 @@ EXPECTED = {
     'number_key',
     'numbers_frame',
     'pairwise_consistency',
+    'pairwise_heatmap',
     'pairwise_wilcoxon',
     'paper_style',
     'partial_kendall',
