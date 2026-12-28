@@ -1,7 +1,8 @@
-"""Multiple-comparison correction and significance markers for p-values."""
+"""Correction, significance markers and combination of p-values."""
 
 import numpy as np
 import pandas as pd
+import scipy.stats
 
 __all__ = [
     'DEFAULT_ALPHA',
@@ -10,6 +11,7 @@ __all__ = [
     'annotate_tests',
     'holm_adjust',
     'stars',
+    'stouffer',
 ]
 
 DEFAULT_ALPHA = 0.05
@@ -71,3 +73,42 @@ def annotate_tests(*, table: pd.DataFrame, alpha: float = DEFAULT_ALPHA) -> pd.D
     adjusted = holm_adjust(p_values=table['p_value'])
     markers = [stars(p_value=float(value), alpha=alpha) for value in adjusted]
     return table.assign(p_holm=adjusted, significance=pd.Series(markers, index=table.index))
+
+
+def _group_means(*, scores: pd.Series, names: np.ndarray) -> pd.Series:
+    if pd.isna(names).any():
+        message = 'every p-value needs a group'
+        raise ValueError(message)
+    return scores.groupby(names).mean()
+
+
+def stouffer(*, p_values: pd.Series, groups: pd.Series | None = None) -> float:
+    """Combine one-sided p-values for the same direction into one two-sided p-value.
+
+    Args:
+        p_values: One-sided p-values strictly between 0 and 1; NaN entries are skipped.
+        groups: Group of each p-value, with the same index. The z-scores of one group are
+            averaged first, which treats dependent tests as one.
+
+    Returns:
+        The two-sided combined p-value, NaN when no p-value is valid.
+
+    Raises:
+        ValueError: If a p-value is not strictly between 0 and 1, the index of ``groups``
+            differs from that of ``p_values``, or a used p-value has no group.
+    """
+    if groups is not None and not groups.index.equals(p_values.index):
+        message = 'groups must have the same index as p_values'
+        raise ValueError(message)
+    used = p_values.notna().to_numpy()
+    values = p_values.to_numpy(dtype=float)[used]
+    if ((values <= 0) | (values >= 1)).any():
+        message = 'p-values must lie strictly between 0 and 1; use mid-p-values'
+        raise ValueError(message)
+    scores = pd.Series(scipy.stats.norm.isf(values))
+    if groups is not None:
+        scores = _group_means(scores=scores, names=groups.to_numpy()[used])
+    if scores.empty:
+        return float('nan')
+    combined = float(scores.sum()) / np.sqrt(len(scores))
+    return float(2 * scipy.stats.norm.sf(abs(combined)))

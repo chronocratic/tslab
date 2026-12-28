@@ -43,6 +43,7 @@ EXPECTED = {
     'rank_agreement',
     'rank_biserial',
     'show',
+    'stouffer',
     'wilcoxon_paired',
     'write_numbers',
 }

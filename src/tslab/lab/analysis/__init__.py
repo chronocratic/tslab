@@ -31,7 +31,7 @@ from tslab.lab.analysis.stats.correlation import (
     rank_agreement,
 )
 from tslab.lab.analysis.stats.direction import Direction
-from tslab.lab.analysis.stats.p_values import annotate_tests, holm_adjust
+from tslab.lab.analysis.stats.p_values import annotate_tests, holm_adjust, stouffer
 from tslab.lab.analysis.stats.paired import (
     PairedTest,
     pairwise_consistency,
@@ -85,6 +85,7 @@ __all__ = [
     'rank_agreement',
     'rank_biserial',
     'show',
+    'stouffer',
     'wilcoxon_paired',
     'write_numbers',
 ]
