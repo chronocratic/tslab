@@ -57,10 +57,12 @@ def test_synthetic_sections_run_and_are_marked(
     figures = [block for block in shown if isinstance(block, Figure)]
     assert captions
     assert all(caption.startswith('[SYNTHETIC DATA]') for caption in captions)
-    assert figures
+    assert len(figures) == 3
     assert all(any('SYNTHETIC DATA' in text.get_text() for text in f.texts) for f in figures)
     files = [path for path in (tmp_path / 'analysis').rglob('*') if path.is_file()]
     assert files
+    plots = tmp_path / 'analysis/synthetic/plots'
+    assert all(list((plots / name).rglob('*.pdf')) for name in ('pairwise_heatmap', 'forest'))
     assert all(path.is_relative_to(tmp_path / 'analysis/synthetic') for path in files)
     assert all(path.name.startswith('synthetic_') for path in files)
     assert not list(tmp_path.rglob('results_numbers.*'))

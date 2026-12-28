@@ -1,6 +1,6 @@
 # Analyze study results
 
-`tslab.lab.analysis` turns the results of a study into tests, a critical-difference diagram, a
+`tslab.lab.analysis` turns the results of a study into tests, figures, a
 numbers file for a paper and an organized folder of tables and figures. It needs the
 `analysis` extra:
 
@@ -38,6 +38,25 @@ it from two threads at once.
 described by `AnalysisMetric(name=..., label=..., direction=...)`, where the direction says
 whether a larger value is better.
 
+## Label the axes
+
+Write `label` as lowercase running text and, if there is a short name, pass it as `symbol`.
+The metric then builds the labels of the axes:
+
+```python
+from tslab.lab.analysis import AnalysisMetric, Direction
+
+mse = AnalysisMetric(
+    name='mse', label='mean squared error', symbol='MSE', direction=Direction.LOWER_IS_BETTER
+)
+mse.axis_label  # Mean squared error (MSE)
+mse.difference_label  # Difference in mean squared error ($\Delta$MSE)
+mse.change_label  # Change in mean squared error ($\Delta$MSE), negative = worse
+```
+
+`axis_label` is for the score itself, `difference_label` for one method minus another, and
+`change_label` for the `delta` column of `against_baseline`.
+
 ## Compare methods
 
 One run has several metric rows: the template evaluates once on clean data and once per
@@ -61,6 +80,124 @@ is `None`, with the reason in `diagram.caption`, when there are too few complete
 the methods do not differ. Pass `reverse=True` to put rank 1 on the right, and a `CdStyle` as `style=` to change the room for method names (`text_space`, in inches), tick lengths, spacing and line widths. `average_ranks`, `friedman`, `bootstrap_median`,
 `rank_agreement` and `correlations` cover the rest of the usual comparison, and
 `against_baseline` compares each condition with a baseline condition.
+
+## Few datasets
+
+With 5 datasets or fewer, use `pairwise_consistency` instead of `pairwise_wilcoxon`. With 5
+pairs the two-sided Wilcoxon p-value cannot go below 0.0625, and with 3 pairs not below 0.25,
+so no difference can pass a 0.05 level. The consistency table says for every pair whether
+one method is ahead on every dataset:
+
+```python
+from tslab.lab.analysis import pairwise_consistency
+
+consistency = pairwise_consistency(matrix=matrix)
+```
+
+## Pairwise heatmap and forest plot
+
+`pairwise_heatmap` shows the median difference of every pair of methods, blue where the row
+method is better. Pass the table of `pairwise_wilcoxon`, or the one of
+`pairwise_consistency` with `mark='mark'`:
+
+```python
+from tslab.lab.analysis import pairwise_heatmap
+
+heatmap = pairwise_heatmap(
+    pairs=tests,
+    direction=metric.direction,
+    value_label=f'{metric.difference_label}, row minus column',
+)
+consistency_heatmap = pairwise_heatmap(pairs=consistency, direction=metric.direction, mark='mark')
+```
+
+`forest_plot` shows one row per method: the median over datasets and its bootstrap interval.
+`median_intervals` wants one row per dataset and method, so average the seeds first. A
+`series=` column gives each method several markers:
+
+```python
+from tslab.lab.analysis import forest_plot, median_intervals
+
+seed_means = scores.groupby(['dataset', 'recipe'], as_index=False)['metric/accuracy'].mean()
+intervals = median_intervals(
+    frame=seed_means, unit='dataset', method='recipe', value='metric/accuracy', seed=0
+)
+forest = forest_plot(intervals=intervals, value_label=metric.axis_label)
+```
+
+For a log axis, `plain_log_ticks(axis=axes.xaxis)` writes plain decimals; call it once the
+limits are final. For your own heatmaps, `centered_color_scale(values=..., center=1,
+direction=..., scale=ColorScale.LOG)` returns a colormap and a norm that are blue for better
+and place 2 and 0.5 equally far from 1:
+
+```python
+from matplotlib.figure import Figure
+
+from tslab.lab.analysis import centered_color_scale, ColorScale, plain_log_ticks
+
+ratios = matrix / matrix.mean()
+cmap, norm = centered_color_scale(
+    values=ratios.to_numpy(), center=1, direction=metric.direction, scale=ColorScale.LOG
+)
+figure = Figure()
+axes = figure.subplots()
+image = axes.imshow(ratios, cmap=cmap, norm=norm)
+bar = figure.colorbar(image, ax=axes, location='bottom')
+plain_log_ticks(axis=bar.ax.xaxis)
+```
+
+## Correlations between scores
+
+When the rows share datasets, seeds or models, they are not independent, and the p-value of a
+plain Spearman correlation is too small. `clustered_spearman` permutes the labels within each
+stratum and moves whole blocks of rows. Here the two scores are two metric columns of the
+results, the models are exchanged within each dataset, and the seeds tell the rows of one
+block apart:
+
+```python
+import numpy as np
+
+from tslab.lab.analysis import clustered_spearman
+
+correlation = clustered_spearman(
+    frame=scores,
+    x='metric/accuracy',
+    y='metric/f1',
+    strata=['dataset'],
+    label='recipe',
+    keys=['seed'],
+    rng=np.random.default_rng(0),
+)
+```
+
+`kendall_permutation_test` asks whether two scores rank the methods of one dataset alike.
+Without `z` it tests the plain Kendall tau; with `z` it tests the partial tau, the agreement
+left after the influence of `z` is taken out. `p_value` is one-sided, for a positive
+association. Combine the tests of the datasets with `stouffer`; `groups` names datasets that
+are not independent, such as two sampling rates of one source, so they count once:
+
+```python
+import pandas as pd
+
+from tslab.lab.analysis import kendall_permutation_test, stouffer
+
+rng = np.random.default_rng(0)
+plain, partial = {}, {}
+for dataset, rows in scores.groupby('dataset'):
+    means = rows.groupby('recipe')[['metric/accuracy', 'metric/f1', 'metric/clean']].mean()
+    plain[dataset] = kendall_permutation_test(
+        x=means['metric/accuracy'], y=means['metric/f1'], rng=rng
+    ).p_value
+    partial[dataset] = kendall_permutation_test(
+        x=means['metric/accuracy'], y=means['metric/f1'], z=means['metric/clean'], rng=rng
+    ).p_value
+
+groups = pd.Series({dataset: dataset.split('-')[0] for dataset in plain})
+combined = stouffer(p_values=pd.Series(plain), groups=groups)
+combined_partial = stouffer(p_values=pd.Series(partial), groups=groups)
+```
+
+`partial_kendall` gives the partial tau alone, without a test.
 
 ## Save into the output tree
 

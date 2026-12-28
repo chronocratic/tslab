@@ -38,7 +38,7 @@ src/tslab/
     core/              the engine: Run, stage, artifacts, fingerprints, status, config, paths
     enums/             enums shared by more than one package: states, log levels, kinds
     jobs/              general job helpers (slurm/, local/), no TSLab imports (planned own package)
-    analysis/          post-hoc analysis: tests, CD diagram, numbers file, output tree (extra 'analysis')
+    analysis/          post-hoc analysis: tests, figures, numbers file, output tree (extra 'analysis')
     study/             studies: grids, machine profiles, SLURM and local launch, results
        commands/        the study commands: submit, status, resubmit, results
        definition/      the Study and StudyRun types, expansion, loading, settings
