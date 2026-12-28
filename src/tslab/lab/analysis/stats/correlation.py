@@ -197,29 +197,29 @@ def clustered_spearman(  # noqa: PLR0913 # why: keyword-only public API; each op
 
 @dataclass(frozen=True, kw_only=True)
 class KendallTest:
-    """Kendall tau and partial tau with their one-sided permutation p-values.
+    """A Kendall tau, plain or partial, with its one-sided permutation p-value.
 
     Attributes:
         n: Number of complete rows.
-        tau: Kendall tau-b of ``x`` and ``y``, NaN when undefined.
-        partial_tau: Partial tau of ``x`` and ``y`` given ``z``, NaN when undefined.
-        p_tau: One-sided mid-p of ``tau`` for a positive association.
-        p_partial: One-sided mid-p of ``partial_tau``.
+        tau: Kendall tau-b, or the partial tau when the test had a ``z``; NaN when undefined.
+        p_value: One-sided mid-p of ``tau`` for a positive association, NaN when undefined.
     """
 
     n: int
     tau: float
-    partial_tau: float
-    p_tau: float
-    p_partial: float
+    p_value: float
 
 
-def _complete_rows(*, x: pd.Series, y: pd.Series, z: pd.Series) -> np.ndarray:
-    return pd.concat([x, y, z], axis=1, join='inner').dropna().to_numpy(dtype=float).T
+def _complete_rows(series: Sequence[pd.Series]) -> np.ndarray:
+    return pd.concat(series, axis=1, join='inner').dropna().to_numpy(dtype=float).T
 
 
 def _sign_matrix(values: np.ndarray) -> np.ndarray:
     return np.sign(values[:, None] - values[None, :]).astype(np.int8)
+
+
+def _observed_signs(values: np.ndarray) -> np.ndarray:
+    return _sign_matrix(values)[np.triu_indices(len(values), k=1)]
 
 
 def _pair_codes(orderings: np.ndarray) -> np.ndarray:
@@ -246,33 +246,36 @@ def _random_pair_codes(*, n: int, rng: np.random.Generator, resamples: int) -> I
         yield _pair_codes(rng.permuted(np.tile(identity, (rows, 1)), axis=1))
 
 
-def _kendall_statistics(*, permuted_x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndarray:
-    """Tau and partial tau, one column per ordering, from pair signs.
+def _tau_b(*, signs: np.ndarray, other: np.ndarray) -> np.ndarray:
+    """Tau-b from pair signs, for one variable or one row per ordering of it."""
+    # reordering a variable keeps its number of untied pairs
+    untied = np.count_nonzero(np.atleast_2d(signs)[0]) * np.count_nonzero(other)
+    # why: int64 signs widen the int8 product, so the sum cannot overflow
+    with np.errstate(divide='ignore', invalid='ignore'):
+        return (signs @ other.astype(np.int64)) / np.sqrt(untied)
+
+
+def _kendall_statistic(
+    *, permuted_x: np.ndarray, y: np.ndarray, z: np.ndarray | None
+) -> np.ndarray:
+    """Tau of every ordering of ``x`` with ``y``, partial when ``z`` is given.
 
     Args:
         permuted_x: Pair signs of ``x``, one row per ordering.
         y: Pair signs of ``y``.
-        z: Pair signs of ``z``.
+        z: Pair signs of ``z``, or ``None`` for the plain tau.
 
     Returns:
-        Shape ``(2, orderings)``: tau-b of ``x`` and ``y``, then the partial tau given ``z``.
+        One statistic per ordering.
     """
-    # reordering x keeps its number of untied pairs
-    untied_x = np.count_nonzero(permuted_x[0])
-    untied_y, untied_z = np.count_nonzero(y), np.count_nonzero(z)
-    # why: int64 signs widen the int8 product, so the sum cannot overflow
-    y_wide, z_wide = y.astype(np.int64), z.astype(np.int64)
+    t_xy = _tau_b(signs=permuted_x, other=y)
+    if z is None:
+        return t_xy
+    t_xz = _tau_b(signs=permuted_x, other=z)
+    t_yz = _tau_b(signs=y, other=z)
     with np.errstate(divide='ignore', invalid='ignore'):
-        t_xy = (permuted_x @ y_wide) / np.sqrt(untied_x * untied_y)
-        t_xz = (permuted_x @ z_wide) / np.sqrt(untied_x * untied_z)
-        t_yz = (y_wide @ z_wide) / np.sqrt(untied_y * untied_z)
         denominator = np.sqrt((1 - t_xz**2) * (1 - t_yz**2))
-        partial = np.where(denominator > 0, (t_xy - t_xz * t_yz) / denominator, np.nan)
-    return np.stack([t_xy, partial])
-
-
-def _observed_signs(values: np.ndarray) -> np.ndarray:
-    return _sign_matrix(values)[np.triu_indices(len(values), k=1)]
+        return np.where(denominator > 0, (t_xy - t_xz * t_yz) / denominator, np.nan)
 
 
 def partial_kendall(*, x: pd.Series, y: pd.Series, z: pd.Series) -> float:
@@ -287,66 +290,61 @@ def partial_kendall(*, x: pd.Series, y: pd.Series, z: pd.Series) -> float:
         ``(t_xy - t_xz t_yz) / sqrt((1 - t_xz^2)(1 - t_yz^2))`` over the shared, complete
         rows; NaN when ``z`` ranks ``x`` or ``y`` perfectly or a tau is undefined.
     """
-    signs_x, signs_y, signs_z = (_observed_signs(v) for v in _complete_rows(x=x, y=y, z=z))
-    return float(_kendall_statistics(permuted_x=signs_x[None, :], y=signs_y, z=signs_z)[1, 0])
+    signs_x, signs_y, signs_z = (_observed_signs(values) for values in _complete_rows([x, y, z]))
+    return float(_kendall_statistic(permuted_x=signs_x[None, :], y=signs_y, z=signs_z)[0])
 
 
 def kendall_permutation_test(
     *,
     x: pd.Series,
     y: pd.Series,
-    z: pd.Series,
+    z: pd.Series | None = None,
     rng: np.random.Generator,
     resamples: int = DEFAULT_KENDALL_RESAMPLES,
 ) -> KendallTest:
-    """Permutation test of the Kendall tau of ``x`` and ``y``, plain and given ``z``.
+    """Permutation test of the Kendall tau of ``x`` and ``y``, or of their partial tau.
 
-    ``x`` is permuted with ``y`` and ``z`` fixed. Up to 9 rows every ordering is counted, so
-    the test is exact; above that ``resamples`` random orderings and the observed one form
-    the null. The p-value is the one-sided mid-p ``P(T > t) + P(T = t) / 2``, which is never
-    0 or 1, so it can be combined with :func:`~tslab.lab.analysis.stouffer`.
+    ``x`` is permuted with the other variables fixed. Up to 9 rows every ordering is counted,
+    so the test is exact; above that ``resamples`` random orderings and the observed one form
+    the null. The p-value is one-sided, for a positive association: the mid-p
+    ``P(T > t) + P(T = t) / 2``, which is never 0 or 1, so it can be combined with
+    :func:`~tslab.lab.analysis.stouffer`.
 
     Args:
         x: First score, indexed by unit.
         y: Second score.
-        z: The score whose influence is taken out of the partial test.
+        z: A score whose influence is taken out, which makes the test one of the partial tau.
         rng: Random generator, used above 9 rows.
         resamples: Number of random orderings above 9 rows.
 
     Returns:
-        The statistics and p-values. Values that are undefined (fewer than 3 complete rows
-        or a constant variable) are NaN.
+        The test over the rows that are complete in the given variables. Values that are
+        undefined (fewer than 3 such rows or a constant variable) are NaN.
     """
-    values = _complete_rows(x=x, y=y, z=z)
+    values = _complete_rows([series for series in (x, y, z) if series is not None])
     n = values.shape[1]
     if n < _MIN_KENDALL_ROWS:
-        nan = float('nan')
-        return KendallTest(n=n, tau=nan, partial_tau=nan, p_tau=nan, p_partial=nan)
+        return KendallTest(n=n, tau=float('nan'), p_value=float('nan'))
     signs_x = _sign_matrix(values[0]).ravel()
-    signs_y, signs_z = _observed_signs(values[1]), _observed_signs(values[2])
+    signs_y = _observed_signs(values[1])
+    signs_z = None if z is None else _observed_signs(values[2])
 
     def statistics(codes: np.ndarray) -> np.ndarray:
-        return _kendall_statistics(permuted_x=signs_x[codes], y=signs_y, z=signs_z)
+        return _kendall_statistic(permuted_x=signs_x[codes], y=signs_y, z=signs_z)
 
-    observed = statistics(_pair_codes(np.arange(n)[None, :]))
+    observed = float(statistics(_pair_codes(np.arange(n)[None, :]))[0])
+    if np.isnan(observed):
+        return KendallTest(n=n, tau=observed, p_value=observed)
     blocks = (
         iter([_every_pair_codes(n)])
         if n <= _MAX_EXACT_ROWS
         else _random_pair_codes(n=n, rng=rng, resamples=resamples)
     )
-    above, tied, total = (np.zeros(2) for _ in range(3))
+    above = tied = total = 0
     for codes in blocks:
         null = statistics(codes)
         ties = np.isclose(null, observed)
-        above += ((null > observed) & ~ties).sum(axis=1)
-        tied += ties.sum(axis=1)
-        total += (~np.isnan(null)).sum(axis=1)
-    with np.errstate(invalid='ignore'):
-        p_values = np.where(np.isnan(observed[:, 0]), np.nan, (above + tied / 2) / total)
-    return KendallTest(
-        n=n,
-        tau=float(observed[0, 0]),
-        partial_tau=float(observed[1, 0]),
-        p_tau=float(p_values[0]),
-        p_partial=float(p_values[1]),
-    )
+        above += int(((null > observed) & ~ties).sum())
+        tied += int(ties.sum())
+        total += int((~np.isnan(null)).sum())
+    return KendallTest(n=n, tau=observed, p_value=(above + tied / 2) / total)
