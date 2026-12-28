@@ -36,13 +36,35 @@ class AnalysisMetric:
 
     Attributes:
         name: The metric name as the study writes it (the part after ``metric/``).
-        label: Text for tables and figures.
+        label: Lowercase running text for tables and figures, such as ``mean squared error``.
         direction: Whether a larger value is better.
+        symbol: Short name added to the labels, such as ``MSE``; may hold mathtext.
     """
 
     name: str
     label: str
     direction: Direction
+    symbol: str | None = None
+
+    @property
+    def _delta_suffix(self) -> str:
+        return '' if self.symbol is None else rf' ($\Delta${self.symbol})'
+
+    @property
+    def axis_label(self) -> str:
+        """The label of an axis that shows the metric."""
+        suffix = '' if self.symbol is None else f' ({self.symbol})'
+        return f'{self.label[:1].upper()}{self.label[1:]}{suffix}'
+
+    @property
+    def difference_label(self) -> str:
+        """The label of an axis that shows one method minus another."""
+        return f'Difference in {self.label}{self._delta_suffix}'
+
+    @property
+    def change_label(self) -> str:
+        """The label of the ``delta`` column of :func:`against_baseline`."""
+        return f'Change in {self.label}{self._delta_suffix}, negative = worse'
 
     @property
     def column(self) -> str:
