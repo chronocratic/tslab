@@ -5,6 +5,7 @@ The function never prints, never saves and never touches the pyplot state.
 
 from collections.abc import Mapping
 
+from matplotlib import colormaps
 from matplotlib.figure import Figure
 import numpy as np
 import pandas as pd
@@ -80,7 +81,9 @@ def pairwise_heatmap(  # noqa: PLR0913 # why: keyword-only public API; each opti
     cmap, norm = centered_color_scale(values=values, center=0, direction=direction)
     figure = Figure(figsize=(width, width * _HEIGHT_PER_WIDTH), layout='constrained')
     axis = figure.subplots()
-    image = axis.imshow(values, cmap=cmap, norm=norm, aspect='auto')
+    # why: EPS drops transparency, and the default empty cell is transparent black
+    white_empty = colormaps[cmap].with_extremes(bad=(1, 1, 1, 0))
+    image = axis.imshow(values, cmap=white_empty, norm=norm, aspect='auto')
     for (row, column), value in np.ndenumerate(values):
         if np.isnan(value) or marks[row, column] in _BLANK_MARKS:
             continue

@@ -83,6 +83,11 @@ def test_pairwise_heatmap_leaves_a_nan_pair_blank() -> None:
     assert not figure.axes[0].texts
 
 
+def test_pairwise_heatmap_empty_cells_are_transparent_white() -> None:
+    # EPS drops transparency, so the color under it has to be white
+    assert draw().axes[0].images[0].cmap(np.nan) == (1.0, 1.0, 1.0, 0.0)
+
+
 @pytest.mark.parametrize(('file_format', 'magic'), [('pdf', b'%PDF'), ('png', b'\x89PNG')])
 def test_pairwise_heatmap_saves(file_format: str, magic: bytes) -> None:
     buffer = io.BytesIO()
