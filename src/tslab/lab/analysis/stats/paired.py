@@ -16,6 +16,7 @@ from tslab.lab.analysis.stats.p_values import annotate_tests, DEFAULT_ALPHA
 __all__ = [
     'DEFAULT_MIN_PAIRS',
     'PairedTest',
+    'pairwise_consistency',
     'pairwise_wilcoxon',
     'rank_biserial',
     'wilcoxon_paired',
@@ -23,6 +24,17 @@ __all__ = [
 
 DEFAULT_MIN_PAIRS = 3
 _PAIR_COLUMNS = ('method_a', 'method_b', 'n', 'median_diff', 'statistic', 'p_value', 'effect_size')
+_CONSISTENCY_COLUMNS = (
+    'method_a',
+    'method_b',
+    'n',
+    'median_diff',
+    'n_positive',
+    'n_negative',
+    'consistent',
+    'mark',
+)
+_CONSISTENT_MARK = '\N{BULLET}'
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -121,3 +133,49 @@ def pairwise_wilcoxon(
         for method_a, method_b in itertools.combinations(matrix.columns, 2)
     ]
     return annotate_tests(table=pd.DataFrame(rows, columns=list(_PAIR_COLUMNS)), alpha=alpha)
+
+
+def _sign_counts(*, differences: pd.Series, min_units: int) -> dict[str, object]:
+    count = len(differences)
+    positive = int((differences > 0).sum())
+    negative = int((differences < 0).sum())
+    consistent = count >= min_units and count in {positive, negative}
+    return {
+        'n': count,
+        'median_diff': float(differences.median()),
+        'n_positive': positive,
+        'n_negative': negative,
+        'consistent': consistent,
+        'mark': _CONSISTENT_MARK if consistent else '',
+    }
+
+
+def pairwise_consistency(
+    *, matrix: pd.DataFrame, min_units: int = DEFAULT_MIN_PAIRS
+) -> pd.DataFrame:
+    """Tell for every pair of methods whether one is ahead on every unit.
+
+    Use it when there are few units: with 5 pairs the two-sided Wilcoxon p-value cannot go
+    below 0.0625, and with 3 pairs not below 0.25, so no pair can pass a 0.05 level.
+
+    Args:
+        matrix: Rows by unit (for example dataset), columns by method.
+        min_units: Fewer complete pairs than this are never consistent.
+
+    Returns:
+        One row per column pair: ``method_a, method_b, n, median_diff, n_positive,
+        n_negative, consistent, mark``. Differences are ``a - b`` over the complete pairs.
+        ``consistent`` means they all have the same nonzero sign, and ``mark`` is a bullet
+        for a consistent pair, else empty.
+    """
+    rows = [
+        {
+            'method_a': method_a,
+            'method_b': method_b,
+            **_sign_counts(
+                differences=(matrix[method_a] - matrix[method_b]).dropna(), min_units=min_units
+            ),
+        }
+        for method_a, method_b in itertools.combinations(matrix.columns, 2)
+    ]
+    return pd.DataFrame(rows, columns=list(_CONSISTENCY_COLUMNS)).astype({'consistent': bool})

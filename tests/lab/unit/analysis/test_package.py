@@ -30,6 +30,7 @@ EXPECTED = {
     'missing_runs',
     'number_key',
     'numbers_frame',
+    'pairwise_consistency',
     'pairwise_wilcoxon',
     'paper_style',
     'per_unit_ranks',

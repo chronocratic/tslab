@@ -1,9 +1,16 @@
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
 import scipy.stats
 
-from tslab.lab.analysis.stats.paired import pairwise_wilcoxon, rank_biserial, wilcoxon_paired
+from tslab.lab.analysis.stats.paired import (
+    pairwise_consistency,
+    pairwise_wilcoxon,
+    rank_biserial,
+    wilcoxon_paired,
+)
 
 
 @pytest.mark.parametrize(
@@ -64,3 +71,53 @@ def test_pairwise_wilcoxon_rows() -> None:
         'significance',
     ]
     assert (table['method_a'].iloc[0], table['method_b'].iloc[0]) == ('w', 'x')
+
+
+@pytest.mark.parametrize(
+    ('differences', 'consistent', 'positive', 'negative'),
+    [
+        ([1.0, 2.0, 3.0], True, 3, 0),
+        ([-1.0, -2.0, -3.0], True, 0, 3),
+        ([1.0, -2.0, 3.0], False, 2, 1),
+        ([1.0, 0.0, 3.0], False, 2, 0),
+        ([1.0], False, 1, 0),
+        ([1.0, 2.0], False, 2, 0),
+    ],
+)
+def test_pairwise_consistency_needs_one_nonzero_sign(
+    *, differences: list[float], consistent: bool, positive: int, negative: int
+) -> None:
+    matrix = pd.DataFrame({'a': differences, 'b': [0.0] * len(differences)})
+    row = pairwise_consistency(matrix=matrix).iloc[0]
+    assert (row['method_a'], row['method_b'], row['n']) == ('a', 'b', len(differences))
+    assert (row['n_positive'], row['n_negative']) == (positive, negative)
+    assert bool(row['consistent']) is consistent
+    assert row['mark'] == ('\N{BULLET}' if consistent else '')
+    assert row['median_diff'] == pytest.approx(float(np.median(differences)))
+
+
+def test_pairwise_consistency_drops_incomplete_rows_per_pair() -> None:
+    matrix = pd.DataFrame(
+        {'a': [1.0, 2.0, 3.0, np.nan], 'b': [0.0, 0.0, 0.0, 0.0], 'c': [np.nan] * 4}
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        table = pairwise_consistency(matrix=matrix)
+    assert table['n'].tolist() == [3, 0, 0]
+    assert table['consistent'].tolist() == [True, False, False]
+    assert table['median_diff'].isna().tolist() == [False, True, True]
+
+
+def test_pairwise_consistency_of_one_method_is_empty() -> None:
+    table = pairwise_consistency(matrix=pd.DataFrame({'a': [1.0]}))
+    assert table.empty
+    assert list(table.columns) == [
+        'method_a',
+        'method_b',
+        'n',
+        'median_diff',
+        'n_positive',
+        'n_negative',
+        'consistent',
+        'mark',
+    ]

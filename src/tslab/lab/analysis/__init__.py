@@ -26,6 +26,7 @@ from tslab.lab.analysis.stats.direction import Direction
 from tslab.lab.analysis.stats.p_values import annotate_tests, holm_adjust
 from tslab.lab.analysis.stats.paired import (
     PairedTest,
+    pairwise_consistency,
     pairwise_wilcoxon,
     rank_biserial,
     wilcoxon_paired,
@@ -63,6 +64,7 @@ __all__ = [
     'missing_runs',
     'number_key',
     'numbers_frame',
+    'pairwise_consistency',
     'pairwise_wilcoxon',
     'paper_style',
     'per_unit_ranks',
